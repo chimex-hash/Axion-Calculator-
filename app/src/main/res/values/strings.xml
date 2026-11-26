@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Axion Calculator</string>
+    <string name="nav_scientific">Scientific Calculator</string>
+    <string name="nav_unit_converter">Unit Converter</string>
+    <string name="nav_currency_converter">Currency Converter</string>
+    <string name="nav_history">Calculation History</string>
+    <string name="drawer_section_modes">Modes</string>
+    <string name="drawer_section_appearance">Appearance &amp; Calibration</string>
+    <string name="setting_dark_mode">Dark Mode</string>
+    <string name="setting_haptics">Haptic Feedback</string>
+    <string name="setting_default_angle">Default Angle Mode</string>
+    <string name="cd_open_menu">Open navigation menu</string>
+    <string name="cd_open_history">Open calculation history</string>
+    <string name="cd_swap_units">Swap units</string>
+    <string name="cd_copy_result">Copy result</string>
+    <string name="cd_refresh_rates">Refresh exchange rates</string>
+    <string name="angle_deg">DEG</string>
+    <string name="angle_rad">RAD</string>
+    <string name="history_title">Calculation History</string>
+    <string name="history_empty">No calculations saved yet.</string>
+    <string name="history_clear">Clear All</string>
+    <string name="currency_last_updated">Last updated: %1$s</string>
+    <string name="currency_custom_rate">Custom Rate</string>
+    <string name="currency_offline_badge">Offline Cache</string>
+    <string name="search_units_hint">Search unit name or symbol…</string>
+    <string name="search_currency_hint">Search code, name, or symbol…</string>
+    <string name="copied_feedback">Copied</string>
+    <string name="toggle_scientific">SCI</string>
+    <string name="cd_toggle_scientific">Toggle scientific keypad</string>
+</resources>

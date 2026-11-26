@@ -1,0 +1,2 @@
+-keepattributes SourceFile,LineNumberTable
+-keepclassmembers class com.axion.precisioncalc.domain.** { *; }

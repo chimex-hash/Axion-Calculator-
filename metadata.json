@@ -1,0 +1,8 @@
+{
+  "name": "Axion Precision Calculator",
+  "description": "A precision-instrument scientific calculator, unit converter, and offline-first currency converter designed with Kotlin & Jetpack Compose adaptive foldable architecture and an interactive web studio preview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
