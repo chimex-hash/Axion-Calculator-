@@ -914,6 +914,10 @@ export function moveCursorRight(raw: string, cursor: number): number {
   return match ? pos + match.length : pos + 1;
 }
 
+const BINARY_OP_CHARS = new Set(['+', '-', '−', '×', '÷', '^']);
+const MULTI_CHAR_BINARY_OPS = ['ⁿ√', 'nPr', 'nCr'];
+const REPLACEABLE_BINARY_OPS = new Set(['+', '-', '×', '÷', '^', 'ⁿ√', 'nPr', 'nCr']);
+
 export function insertAtCursor(
   raw: string,
   cursor: number,
@@ -925,8 +929,44 @@ export function insertAtCursor(
     return { expression: token, cursorPosition: token.length };
   }
   const pos = Math.max(0, Math.min(raw.length, cursor));
-  const nextExpr = raw.slice(0, pos) + token + raw.slice(pos);
-  return { expression: nextExpr, cursorPosition: pos + token.length };
+  let prefix = raw.slice(0, pos);
+  let suffix = raw.slice(pos);
+
+  if (REPLACEABLE_BINARY_OPS.has(token)) {
+    const trailingMulti = MULTI_CHAR_BINARY_OPS.find((op) => prefix.endsWith(op));
+    const trailingSingle =
+      !trailingMulti && prefix.length > 0 && BINARY_OP_CHARS.has(prefix[prefix.length - 1])
+        ? prefix[prefix.length - 1]
+        : undefined;
+    const trailingOp = trailingMulti ?? trailingSingle;
+
+    if (trailingOp) {
+      const beforeOp = prefix.slice(0, prefix.length - trailingOp.length);
+      const atUnaryStart = beforeOp.length === 0 || beforeOp[beforeOp.length - 1] === '(';
+      if (atUnaryStart) {
+        if (token === '-') {
+          return { expression: `${beforeOp}-${suffix}`, cursorPosition: beforeOp.length + 1 };
+        }
+        return { expression: raw, cursorPosition: pos };
+      }
+      prefix = beforeOp;
+    } else if ((prefix.length === 0 || prefix[prefix.length - 1] === '(') && token !== '-') {
+      return { expression: raw, cursorPosition: pos };
+    }
+
+    const leadingMulti = MULTI_CHAR_BINARY_OPS.find((op) => suffix.startsWith(op));
+    const leadingSingle =
+      !leadingMulti && suffix.length > 0 && BINARY_OP_CHARS.has(suffix[0])
+        ? suffix[0]
+        : undefined;
+    const leadingOp = leadingMulti ?? leadingSingle;
+    if (leadingOp) {
+      suffix = suffix.slice(leadingOp.length);
+    }
+  }
+
+  const nextExpr = prefix + token + suffix;
+  return { expression: nextExpr, cursorPosition: prefix.length + token.length };
 }
 
 export function backspaceAtCursor(

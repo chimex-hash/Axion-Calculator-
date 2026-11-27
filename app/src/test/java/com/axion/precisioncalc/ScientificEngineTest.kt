@@ -64,4 +64,34 @@ class ScientificEngineTest {
         assertEquals("230)", fnDeleted.first)
         assertEquals(1, fnDeleted.second)
     }
+
+    @Test
+    fun consecutiveOperatorReplacesPreviousOperator() {
+        var pair = ScientificEngine.insertAtCursor("5×", 2, "×", false, true)
+        assertEquals("5×", pair.first)
+        assertEquals(2, pair.second)
+
+        pair = ScientificEngine.insertAtCursor("5×", 2, "+", false, true)
+        assertEquals("5+", pair.first)
+        assertEquals(2, pair.second)
+
+        pair = ScientificEngine.insertAtCursor("5+", 2, "÷", false, true)
+        assertEquals("5÷", pair.first)
+        assertEquals(2, pair.second)
+
+        pair = ScientificEngine.insertAtCursor("5÷", 2, "-", false, true)
+        assertEquals("5-", pair.first)
+        assertEquals(2, pair.second)
+
+        // Mid-expression right before existing '+' replaces it rather than stacking
+        pair = ScientificEngine.insertAtCursor("5+3", 1, "×", false, true)
+        assertEquals("5×3", pair.first)
+        assertEquals(2, pair.second)
+
+        // Unary '-' allowed at start or after '(', while leading '×' is ignored
+        assertEquals("" to 0, ScientificEngine.insertAtCursor("", 0, "×", false, true))
+        assertEquals("-" to 1, ScientificEngine.insertAtCursor("", 0, "-", false, true))
+        assertEquals("-" to 1, ScientificEngine.insertAtCursor("-", 1, "×", false, true))
+        assertEquals("sin(-" to 5, ScientificEngine.insertAtCursor("sin(", 4, "-", false, true))
+    }
 }

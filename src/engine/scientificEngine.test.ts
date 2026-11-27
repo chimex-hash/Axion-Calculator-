@@ -143,3 +143,38 @@ test('cursor mapping, mid-expression insertion, backspace, and atomic token navi
   assert.equal(fnDeleted.expression, '230)');
   assert.equal(fnDeleted.cursorPosition, 1);
 });
+
+test('replaces consecutive operators cleanly instead of stacking them', () => {
+  assert.deepEqual(insertAtCursor('5×', 2, '×', false, true), {
+    expression: '5×',
+    cursorPosition: 2,
+  });
+  assert.deepEqual(insertAtCursor('5×', 2, '+', false, true), {
+    expression: '5+',
+    cursorPosition: 2,
+  });
+  assert.deepEqual(insertAtCursor('5+', 2, '÷', false, true), {
+    expression: '5÷',
+    cursorPosition: 2,
+  });
+  assert.deepEqual(insertAtCursor('5÷', 2, '-', false, true), {
+    expression: '5-',
+    cursorPosition: 2,
+  });
+  assert.deepEqual(insertAtCursor('5+3', 1, '×', false, true), {
+    expression: '5×3',
+    cursorPosition: 2,
+  });
+  assert.deepEqual(insertAtCursor('', 0, '×', false, true), {
+    expression: '',
+    cursorPosition: 0,
+  });
+  assert.deepEqual(insertAtCursor('', 0, '-', false, true), {
+    expression: '-',
+    cursorPosition: 1,
+  });
+  assert.deepEqual(insertAtCursor('-', 1, '×', false, true), {
+    expression: '-',
+    cursorPosition: 1,
+  });
+});

@@ -180,19 +180,10 @@ fun OverheadStackedDisplay(
                     .fillMaxWidth()
                     .heightIn(min = maxHeight)
                     .verticalScroll(scrollState)
-                    .pointerInput(expression, mapping) {
-                        detectTapGestures { tapOffset ->
+                    .pointerInput(expression) {
+                        detectTapGestures {
                             keyboardController?.hide()
-                            if (expression.isEmpty()) {
-                                onCursorChange(0)
-                                return@detectTapGestures
-                            }
-                            val layout = textLayoutResult ?: return@detectTapGestures
-                            val displayIdx = layout
-                                .getOffsetForPosition(tapOffset)
-                                .coerceIn(0, mapping.formatted.length)
-                            val rawPos = mapping.displayToRaw[displayIdx]
-                            onCursorChange(rawPos)
+                            onCursorChange(0)
                         }
                     },
                 verticalArrangement = Arrangement.Bottom,
@@ -209,11 +200,10 @@ fun OverheadStackedDisplay(
                     onTextLayout = { textLayoutResult = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(end = 4.dp)
                         .drawWithContent {
                             drawContent()
                             val layout = textLayoutResult ?: return@drawWithContent
-                            val safeOffset = displayCursorOffset.coerceIn(0, layout.layoutInput.text.length)
+                            val safeOffset = displayCursorOffset.coerceIn(0, displayText.length)
                             val cursorRect = layout.getCursorRect(safeOffset)
                             val strokePx = 2.5.dp.toPx()
                             val verticalPad = (cursorRect.height * 0.10f)
@@ -226,6 +216,22 @@ fun OverheadStackedDisplay(
                                 size = Size(strokePx, (bottom - top).coerceAtLeast(strokePx)),
                                 cornerRadius = CornerRadius(strokePx / 2f, strokePx / 2f)
                             )
+                        }
+                        .padding(end = 5.dp)
+                        .pointerInput(expression, mapping) {
+                            detectTapGestures { tapOffset ->
+                                keyboardController?.hide()
+                                if (expression.isEmpty()) {
+                                    onCursorChange(0)
+                                    return@detectTapGestures
+                                }
+                                val layout = textLayoutResult ?: return@detectTapGestures
+                                val displayIdx = layout
+                                    .getOffsetForPosition(tapOffset)
+                                    .coerceIn(0, mapping.formatted.length)
+                                val rawPos = mapping.displayToRaw[displayIdx]
+                                onCursorChange(rawPos)
+                            }
                         }
                 )
             }

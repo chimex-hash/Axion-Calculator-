@@ -481,6 +481,10 @@ object ScientificEngine {
         return if (match != null) pos + match.length else pos + 1
     }
 
+    private val BINARY_OP_CHARS = setOf('+', '-', '−', '×', '÷', '^')
+    private val MULTI_CHAR_BINARY_OPS = listOf("ⁿ√", "nPr", "nCr")
+    private val REPLACEABLE_BINARY_OPS = setOf("+", "-", "×", "÷", "^", "ⁿ√", "nPr", "nCr")
+
     fun insertAtCursor(
         raw: String,
         cursor: Int,
@@ -492,8 +496,43 @@ object ScientificEngine {
             return token to token.length
         }
         val pos = cursor.coerceIn(0, raw.length)
-        val nextExpr = raw.substring(0, pos) + token + raw.substring(pos)
-        return nextExpr to (pos + token.length)
+        var prefix = raw.substring(0, pos)
+        var suffix = raw.substring(pos)
+
+        if (token in REPLACEABLE_BINARY_OPS) {
+            val trailingMulti = MULTI_CHAR_BINARY_OPS.firstOrNull { prefix.endsWith(it) }
+            val trailingSingle = if (trailingMulti == null && prefix.isNotEmpty() && prefix.last() in BINARY_OP_CHARS) {
+                prefix.last().toString()
+            } else null
+            val trailingOp = trailingMulti ?: trailingSingle
+
+            if (trailingOp != null) {
+                val beforeOp = prefix.dropLast(trailingOp.length)
+                val atUnaryStart = beforeOp.isEmpty() || beforeOp.last() == '('
+                if (atUnaryStart) {
+                    return if (token == "-") {
+                        (beforeOp + "-" + suffix) to (beforeOp.length + 1)
+                    } else {
+                        raw to pos
+                    }
+                }
+                prefix = beforeOp
+            } else if ((prefix.isEmpty() || prefix.last() == '(') && token != "-") {
+                return raw to pos
+            }
+
+            val leadingMulti = MULTI_CHAR_BINARY_OPS.firstOrNull { suffix.startsWith(it) }
+            val leadingSingle = if (leadingMulti == null && suffix.isNotEmpty() && suffix.first() in BINARY_OP_CHARS) {
+                suffix.first().toString()
+            } else null
+            val leadingOp = leadingMulti ?: leadingSingle
+            if (leadingOp != null) {
+                suffix = suffix.drop(leadingOp.length)
+            }
+        }
+
+        val nextExpr = prefix + token + suffix
+        return nextExpr to (prefix.length + token.length)
     }
 
     fun backspaceAtCursor(raw: String, cursor: Int): Pair<String, Int> {
