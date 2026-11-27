@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.axion.precisioncalc.R
+import com.axion.precisioncalc.domain.ScientificEngine
 import com.axion.precisioncalc.domain.UnitCategoryId
 import com.axion.precisioncalc.domain.UnitConverterEngine
 import com.axion.precisioncalc.domain.UnitDef
@@ -170,7 +171,7 @@ fun UnitConverterScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = state.unitInput,
+                            text = ScientificEngine.formatNumberForDisplay(state.unitInput),
                             style = TabularPreviewStyle.copy(fontSize = 26.sp, color = palette.textPrimary)
                         )
                     }
@@ -228,7 +229,7 @@ fun UnitConverterScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = state.unitOutput,
+                                text = ScientificEngine.formatNumberForDisplay(state.unitOutput),
                                 style = TabularPreviewStyle.copy(fontSize = 26.sp, color = palette.accentCyan),
                                 modifier = Modifier.weight(1f)
                             )

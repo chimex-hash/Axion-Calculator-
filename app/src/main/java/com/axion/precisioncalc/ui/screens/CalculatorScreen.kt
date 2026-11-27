@@ -32,6 +32,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -56,11 +61,34 @@ fun CalculatorScreen(
     val palette = LocalAxionPalette.current
     var isScientificExpanded by rememberSaveable { mutableStateOf(false) }
 
+    val keyHandlerModifier = modifier.onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (keyEvent.key) {
+            Key.DirectionLeft -> {
+                viewModel.moveCursorLeft()
+                true
+            }
+            Key.DirectionRight -> {
+                viewModel.moveCursorRight()
+                true
+            }
+            Key.Backspace -> {
+                viewModel.backspace()
+                true
+            }
+            Key.Enter, Key.NumPadEnter -> {
+                viewModel.evaluate()
+                true
+            }
+            else -> false
+        }
+    }
+
     if (isSplitPane) {
         // Landscape & Unfolded / Wide Screen:
         // Overhead Display on Left | Scientific Panel + Standard Keypad Side-by-Side on Right
         Row(
-            modifier = modifier
+            modifier = keyHandlerModifier
                 .fillMaxSize()
                 .background(palette.background)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -75,6 +103,10 @@ fun CalculatorScreen(
             ) {
                 OverheadStackedDisplay(
                     expression = state.expression,
+                    cursorPosition = state.cursorPosition,
+                    onCursorChange = viewModel::setCursorPosition,
+                    onMoveCursorLeft = viewModel::moveCursorLeft,
+                    onMoveCursorRight = viewModel::moveCursorRight,
                     livePreview = state.livePreview,
                     errorMessage = state.errorMessage,
                     previousExpression = state.previousExpression,
@@ -111,7 +143,7 @@ fun CalculatorScreen(
         // Compact Portrait:
         // Overhead Display on top + SCI / ƒ(x) toggle + expandable Scientific Drawer + Spacious Standard Keypad
         Column(
-            modifier = modifier
+            modifier = keyHandlerModifier
                 .fillMaxSize()
                 .background(palette.background)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -126,6 +158,10 @@ fun CalculatorScreen(
             ) {
                 OverheadStackedDisplay(
                     expression = state.expression,
+                    cursorPosition = state.cursorPosition,
+                    onCursorChange = viewModel::setCursorPosition,
+                    onMoveCursorLeft = viewModel::moveCursorLeft,
+                    onMoveCursorRight = viewModel::moveCursorRight,
                     livePreview = state.livePreview,
                     errorMessage = state.errorMessage,
                     previousExpression = state.previousExpression,

@@ -46,9 +46,11 @@ import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,6 +65,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.axion.precisioncalc.domain.AngleMode
+import com.axion.precisioncalc.domain.ScientificEngine
 import com.axion.precisioncalc.ui.AppMode
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.screens.CalculatorScreen
@@ -70,7 +73,9 @@ import com.axion.precisioncalc.ui.screens.CurrencyConverterScreen
 import com.axion.precisioncalc.ui.screens.UnitConverterScreen
 import com.axion.precisioncalc.ui.theme.AxionCalculatorTheme
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -78,31 +83,42 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val windowInfoTracker = WindowInfoTracker.getOrCreate(this)
-
         setContent {
             val vm: CalculatorViewModel = viewModel()
             val state by vm.uiState.collectAsState()
             val windowSizeClass = calculateWindowSizeClass(this)
-            val layoutInfo by windowInfoTracker.windowLayoutInfo(this).collectAsState(initial = null)
 
-            val foldingFeature = layoutInfo?.displayFeatures
-                ?.filterIsInstance<FoldingFeature>()
-                ?.firstOrNull()
+            // Hydrate persisted theme, history, and preferences asynchronously after frame 1
+            LaunchedEffect(vm) {
+                vm.startAsyncHydration()
+            }
+
+            // Collect foldable posture asynchronously so WindowInfoTracker never delays frame 1
+            val foldingFeature by produceState<FoldingFeature?>(initialValue = null, this) {
+                val tracker = withContext(Dispatchers.Default) {
+                    WindowInfoTracker.getOrCreate(this@MainActivity)
+                }
+                tracker.windowLayoutInfo(this@MainActivity).collect { layoutInfo ->
+                    value = layoutInfo.displayFeatures
+                        .filterIsInstance<FoldingFeature>()
+                        .firstOrNull()
+                }
+            }
 
             val density = LocalDensity.current
-            val hingeWidthDp = if (foldingFeature != null &&
-                foldingFeature.orientation == FoldingFeature.Orientation.VERTICAL &&
-                foldingFeature.isSeparating
+            val currentFold = foldingFeature
+            val hingeWidthDp = if (currentFold != null &&
+                currentFold.orientation == FoldingFeature.Orientation.VERTICAL &&
+                currentFold.isSeparating
             ) {
-                with(density) { foldingFeature.bounds.width().toDp() }
+                with(density) { currentFold.bounds.width().toDp() }
             } else {
                 0.dp
             }
 
             val isSplitPane = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact ||
                 windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact ||
-                (foldingFeature != null && foldingFeature.state == FoldingFeature.State.HALF_OPENED)
+                (currentFold != null && currentFold.state == FoldingFeature.State.HALF_OPENED)
 
             AxionCalculatorTheme(darkTheme = state.isDarkTheme) {
                 AxionAppShell(
@@ -370,8 +386,17 @@ private fun AxionAppShell(
                                     }
                                     .padding(vertical = 10.dp)
                             ) {
-                                Text("${entry.expression} (${entry.angleMode.name})", color = palette.textMuted, fontSize = 14.sp)
-                                Text("= ${entry.result}", color = palette.accentCyan, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "${ScientificEngine.formatExpressionForDisplay(entry.expression)} (${entry.angleMode.name})",
+                                    color = palette.textMuted,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "= ${ScientificEngine.formatNumberForDisplay(entry.result)}",
+                                    color = palette.accentCyan,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                             HorizontalDivider(color = palette.keyBorder.copy(alpha = 0.5f))
                         }

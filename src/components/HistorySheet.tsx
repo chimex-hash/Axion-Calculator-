@@ -1,5 +1,9 @@
 import React from 'react';
 import { Trash2, X } from 'lucide-react';
+import {
+  formatExpressionForDisplay,
+  formatNumberForDisplay,
+} from '../engine/scientificEngine';
 import type { HistoryEntry } from '../types/app';
 
 interface HistorySheetProps {
@@ -86,10 +90,10 @@ export const HistorySheet: React.FC<HistorySheetProps> = ({
                   </span>
                 </div>
                 <p className="font-tnum text-sm text-slate-600 dark:text-slate-300 break-all">
-                  {item.expression}
+                  {formatExpressionForDisplay(item.expression)}
                 </p>
                 <p className="font-tnum text-lg font-semibold text-[#007C91] dark:text-[#00E5FF] mt-0.5 break-all">
-                  = {item.result}
+                  = {formatNumberForDisplay(item.result)}
                 </p>
               </button>
             ))

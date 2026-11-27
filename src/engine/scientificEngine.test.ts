@@ -5,6 +5,13 @@ import {
   evaluateLivePreview,
   applyReciprocalToExpression,
   backspaceExpression,
+  formatNumberForDisplay,
+  formatExpressionForDisplay,
+  formatExpressionWithMapping,
+  insertAtCursor,
+  backspaceAtCursor,
+  moveCursorLeft,
+  moveCursorRight,
 } from './scientificEngine';
 
 test('prevents floating-point artifacts on 0.1 + 0.2', () => {
@@ -96,4 +103,43 @@ test('live preview, reciprocal helper, and smart backspace behave cleanly', () =
   assert.equal(applyReciprocalToExpression('4'), '1÷(4)');
   assert.equal(backspaceExpression('2sin('), '2');
   assert.equal(backspaceExpression('2ANS'), '2');
+});
+
+test('formats thousand separators on integer parts without touching decimals or scientific exponents', () => {
+  assert.equal(formatNumberForDisplay('1250000.75'), '1,250,000.75');
+  assert.equal(formatNumberForDisplay('1250000.123456'), '1,250,000.123456');
+  assert.equal(formatNumberForDisplay('1.25E12'), '1.25E12');
+  assert.equal(formatNumberForDisplay('12500e-1000'), '12,500e-1000');
+  assert.equal(formatNumberForDisplay('12500.'), '12,500.');
+  assert.equal(formatExpressionForDisplay('15000+2500'), '15,000 + 2,500');
+  assert.equal(
+    formatExpressionForDisplay('-1250000+3sin(15000)'),
+    '-1,250,000 + 3sin(15,000)'
+  );
+  assert.equal(formatExpressionForDisplay('1.25E12+5000'), '1.25E12 + 5,000');
+});
+
+test('cursor mapping, mid-expression insertion, backspace, and atomic token navigation stay accurate with commas', () => {
+  const mapped = formatExpressionWithMapping('15000+2500');
+  assert.equal(mapped.formatted, '15,000 + 2,500');
+  assert.equal(mapped.rawToDisplay[2], 2); // 15|,000
+  assert.equal(mapped.rawToDisplay[6], 9); // 15,000 + |2,500
+  assert.equal(mapped.displayToRaw[2], 2);
+  assert.equal(mapped.displayToRaw[3], 2);
+  assert.equal(mapped.displayToRaw[8], 6);
+
+  const inserted = insertAtCursor('15000+2500', 2, '9', false, false);
+  assert.equal(inserted.expression, '159000+2500');
+  assert.equal(inserted.cursorPosition, 3);
+  assert.equal(formatExpressionForDisplay(inserted.expression), '159,000 + 2,500');
+
+  const deleted = backspaceAtCursor('15000+2500', 2);
+  assert.equal(deleted.expression, '1000+2500');
+  assert.equal(deleted.cursorPosition, 1);
+
+  assert.equal(moveCursorLeft('2sin(30)', 5), 1);
+  assert.equal(moveCursorRight('2sin(30)', 1), 5);
+  const fnDeleted = backspaceAtCursor('2sin(30)', 5);
+  assert.equal(fnDeleted.expression, '230)');
+  assert.equal(fnDeleted.cursorPosition, 1);
 });

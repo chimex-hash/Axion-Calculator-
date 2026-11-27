@@ -1,6 +1,13 @@
 package com.axion.precisioncalc.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,13 +40,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.axion.precisioncalc.R
+import com.axion.precisioncalc.domain.ScientificEngine
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularExpressionStyle
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
@@ -46,6 +63,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun OverheadStackedDisplay(
     expression: String,
+    cursorPosition: Int,
+    onCursorChange: (Int) -> Unit,
+    onMoveCursorLeft: () -> Unit,
+    onMoveCursorRight: () -> Unit,
     livePreview: String?,
     errorMessage: String?,
     previousExpression: String?,
@@ -55,10 +76,42 @@ fun OverheadStackedDisplay(
     val palette = LocalAxionPalette.current
     val scrollState = rememberScrollState()
     val clipboard = LocalClipboardManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showCopied by remember { mutableStateOf(false) }
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    val cursorTransition = rememberInfiniteTransition(label = "axion_cursor_blink")
+    val cursorAlpha by cursorTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 1060
+                1f at 0
+                1f at 480
+                0.08f at 580
+                0.08f at 960
+                1f at 1060
+            },
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "cursor_alpha"
+    )
+
+    val mapping = remember(expression) {
+        ScientificEngine.formatExpressionWithMapping(expression)
+    }
+    val clampedRawCursor = cursorPosition.coerceIn(0, expression.length)
+    val displayCursorOffset = if (expression.isEmpty()) {
+        1 // Place cursor right after idle "0"
+    } else {
+        mapping.rawToDisplay[clampedRawCursor].coerceIn(0, mapping.formatted.length)
+    }
 
     LaunchedEffect(expression) {
-        scrollState.animateScrollTo(scrollState.maxValue)
+        if (clampedRawCursor >= expression.length) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
     }
 
     LaunchedEffect(showCopied) {
@@ -81,6 +134,22 @@ fun OverheadStackedDisplay(
         }
     }
 
+    val formattedPrevious = remember(previousExpression) {
+        previousExpression?.let { prev ->
+            if (prev.endsWith(" =")) {
+                "${ScientificEngine.formatExpressionForDisplay(prev.dropLast(2))} ="
+            } else {
+                ScientificEngine.formatExpressionForDisplay(prev)
+            }
+        }
+    }
+
+    val formattedCopyable = remember(copyableValue) {
+        copyableValue?.let { ScientificEngine.formatNumberForDisplay(it) }
+    }
+
+    val displayText = if (expression.isEmpty()) "0" else mapping.formatted
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -88,9 +157,9 @@ fun OverheadStackedDisplay(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.End
     ) {
-        if (!previousExpression.isNullOrBlank()) {
+        if (!formattedPrevious.isNullOrBlank()) {
             Text(
-                text = previousExpression,
+                text = formattedPrevious,
                 color = palette.textMuted,
                 fontSize = 14.sp,
                 textAlign = TextAlign.End,
@@ -100,6 +169,7 @@ fun OverheadStackedDisplay(
             )
         }
 
+        // Read-only, non-IME scrollable expression surface: tapping adjusts cursor without opening system soft keyboard.
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f, fill = true)
@@ -109,24 +179,53 @@ fun OverheadStackedDisplay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = maxHeight)
-                    .verticalScroll(scrollState),
+                    .verticalScroll(scrollState)
+                    .pointerInput(expression, mapping) {
+                        detectTapGestures { tapOffset ->
+                            keyboardController?.hide()
+                            if (expression.isEmpty()) {
+                                onCursorChange(0)
+                                return@detectTapGestures
+                            }
+                            val layout = textLayoutResult ?: return@detectTapGestures
+                            val displayIdx = layout
+                                .getOffsetForPosition(tapOffset)
+                                .coerceIn(0, mapping.formatted.length)
+                            val rawPos = mapping.displayToRaw[displayIdx]
+                            onCursorChange(rawPos)
+                        }
+                    },
                 verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
-                    text = expression.ifEmpty { "0" },
+                    text = displayText,
                     style = TabularExpressionStyle.copy(
                         color = if (expression.isEmpty()) palette.textMuted else palette.textPrimary,
                         textAlign = TextAlign.End
                     ),
                     softWrap = true,
                     maxLines = Int.MAX_VALUE,
+                    onTextLayout = { textLayoutResult = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .let { mod ->
-                            if (justEvaluated && expression.isNotBlank()) {
-                                mod.clickable { triggerCopy() }
-                            } else mod
+                        .padding(end = 4.dp)
+                        .drawWithContent {
+                            drawContent()
+                            val layout = textLayoutResult ?: return@drawWithContent
+                            val safeOffset = displayCursorOffset.coerceIn(0, layout.layoutInput.text.length)
+                            val cursorRect = layout.getCursorRect(safeOffset)
+                            val strokePx = 2.5.dp.toPx()
+                            val verticalPad = (cursorRect.height * 0.10f)
+                            val top = (cursorRect.top + verticalPad).coerceAtLeast(0f)
+                            val bottom = (cursorRect.bottom - verticalPad).coerceAtMost(size.height)
+                            val x = cursorRect.left.coerceIn(0f, (size.width - strokePx).coerceAtLeast(0f))
+                            drawRoundRect(
+                                color = palette.accentCyan.copy(alpha = cursorAlpha),
+                                topLeft = Offset(x, top),
+                                size = Size(strokePx, (bottom - top).coerceAtLeast(strokePx)),
+                                cornerRadius = CornerRadius(strokePx / 2f, strokePx / 2f)
+                            )
                         }
                 )
             }
@@ -138,13 +237,27 @@ fun OverheadStackedDisplay(
 
         when {
             !errorMessage.isNullOrBlank() -> {
-                Text(
-                    text = errorMessage,
-                    color = palette.errorText,
-                    fontSize = 16.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CursorNudgeControls(
+                        canMoveLeft = clampedRawCursor > 0,
+                        canMoveRight = clampedRawCursor < expression.length,
+                        onMoveLeft = onMoveCursorLeft,
+                        onMoveRight = onMoveCursorRight
+                    )
+                    Text(
+                        text = errorMessage,
+                        color = palette.errorText,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
+                    )
+                }
             }
             copyableValue != null -> {
                 Row(
@@ -152,32 +265,43 @@ fun OverheadStackedDisplay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = triggerCopy,
-                        shape = RoundedCornerShape(10.dp),
-                        color = palette.keyDigitSurface
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        CursorNudgeControls(
+                            canMoveLeft = clampedRawCursor > 0,
+                            canMoveRight = clampedRawCursor < expression.length,
+                            onMoveLeft = onMoveCursorLeft,
+                            onMoveRight = onMoveCursorRight
+                        )
+                        Surface(
+                            onClick = triggerCopy,
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.keyDigitSurface
                         ) {
-                            Icon(
-                                imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                contentDescription = stringResource(R.string.cd_copy_result),
-                                tint = palette.accentCyan,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (showCopied) stringResource(R.string.copied_feedback) else "Copy",
-                                color = palette.textSecondary,
-                                fontSize = 12.sp
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.cd_copy_result),
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (showCopied) stringResource(R.string.copied_feedback) else "Copy",
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
 
                     Text(
-                        text = if (!livePreview.isNullOrBlank()) "= $livePreview" else "= $copyableValue",
+                        text = "= ${formattedCopyable ?: ""}",
                         style = TabularPreviewStyle.copy(
                             color = palette.accentCyan,
                             textAlign = TextAlign.End
@@ -189,12 +313,70 @@ fun OverheadStackedDisplay(
                 }
             }
             else -> {
-                Text(
-                    text = " ",
-                    style = TabularPreviewStyle,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CursorNudgeControls(
+                        canMoveLeft = clampedRawCursor > 0,
+                        canMoveRight = clampedRawCursor < expression.length,
+                        onMoveLeft = onMoveCursorLeft,
+                        onMoveRight = onMoveCursorRight
+                    )
+                    Text(
+                        text = "Ready",
+                        color = palette.textMuted,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.End
+                    )
+                }
             }
         }
     }
 }
+
+@Composable
+private fun CursorNudgeControls(
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit
+) {
+    val palette = LocalAxionPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(
+            onClick = onMoveLeft,
+            enabled = canMoveLeft,
+            shape = RoundedCornerShape(8.dp),
+            color = palette.keyDigitSurface.copy(alpha = if (canMoveLeft) 1f else 0.45f),
+            border = BorderStroke(1.dp, palette.keyBorder)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ChevronLeft,
+                contentDescription = stringResource(R.string.cd_cursor_left),
+                tint = if (canMoveLeft) palette.accentCyan else palette.textMuted,
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .size(16.dp)
+            )
+        }
+        Surface(
+            onClick = onMoveRight,
+            enabled = canMoveRight,
+            shape = RoundedCornerShape(8.dp),
+            color = palette.keyDigitSurface.copy(alpha = if (canMoveRight) 1f else 0.45f),
+            border = BorderStroke(1.dp, palette.keyBorder)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = stringResource(R.string.cd_cursor_right),
+                tint = if (canMoveRight) palette.accentCyan else palette.textMuted,
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .size(16.dp)
+            )
+        }
+    }
+}
+

@@ -647,6 +647,301 @@ export function formatDecimalResult(value: Decimal): string {
   return fixed;
 }
 
+export function formatNumberForDisplay(raw: string): string {
+  if (!raw) return '';
+  const expIdx = raw.search(/[eE]/);
+  const mantissa = expIdx >= 0 ? raw.slice(0, expIdx) : raw;
+  const exponent = expIdx >= 0 ? raw.slice(expIdx) : '';
+
+  const sign = mantissa.startsWith('-') || mantissa.startsWith('+') ? mantissa[0] : '';
+  const unsignedMantissa = sign ? mantissa.slice(1) : mantissa;
+
+  const dotIdx = unsignedMantissa.indexOf('.');
+  const intPart = dotIdx >= 0 ? unsignedMantissa.slice(0, dotIdx) : unsignedMantissa;
+  const fracPart = dotIdx >= 0 ? unsignedMantissa.slice(dotIdx) : '';
+
+  const formattedInt =
+    intPart.length > 3 && /^\d+$/.test(intPart)
+      ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+      : intPart;
+
+  return `${sign}${formattedInt}${fracPart}${exponent}`;
+}
+
+export interface FormattedExpression {
+  formatted: string;
+  rawToDisplay: number[];
+  displayToRaw: number[];
+}
+
+const ATOMIC_TOKENS = [
+  'asin(',
+  'acos(',
+  'atan(',
+  'sqrt(',
+  'sin(',
+  'cos(',
+  'tan(',
+  'log(',
+  'abs(',
+  'ln(',
+  'ANS',
+  'nPr',
+  'nCr',
+  'ⁿ√',
+  '√(',
+];
+
+export function formatExpressionWithMapping(raw: string): FormattedExpression {
+  if (!raw) {
+    return { formatted: '', rawToDisplay: [0], displayToRaw: [0] };
+  }
+
+  let out = '';
+  const charStart = new Array<number>(raw.length).fill(-1);
+  const charEnd = new Array<number>(raw.length).fill(-1);
+  const hasTrailingSpaceAfter = new Array<boolean>(raw.length).fill(false);
+
+  let i = 0;
+  let prevWasValue = false;
+
+  const appendFormattedNumberSlice = (start: number, end: number) => {
+    const slice = raw.slice(start, end);
+    const expIdx = slice.search(/[eE]/);
+    const intEndOffset = (() => {
+      const dotRel = slice.indexOf('.');
+      if (dotRel >= 0 && (expIdx < 0 || dotRel < expIdx)) return dotRel;
+      if (expIdx >= 0) return expIdx;
+      return slice.length;
+    })();
+
+    const intDigitsCount = intEndOffset;
+    for (let k = 0; k < slice.length; k++) {
+      if (k > 0 && k < intDigitsCount && (intDigitsCount - k) % 3 === 0) {
+        out += ',';
+      }
+      charStart[start + k] = out.length;
+      out += slice[k];
+      charEnd[start + k] = out.length;
+    }
+  };
+
+  const appendBinaryOp = (start: number, len: number, displayOp: string) => {
+    if (out.length > 0 && !out.endsWith(' ')) {
+      out += ' ';
+    }
+    for (let k = 0; k < len; k++) {
+      charStart[start + k] = out.length;
+      if (k < displayOp.length) {
+        out += displayOp[k];
+      }
+      charEnd[start + k] = out.length;
+    }
+    if (displayOp.length > len) {
+      out += displayOp.slice(len);
+      charEnd[start + len - 1] = out.length;
+    }
+    out += ' ';
+    hasTrailingSpaceAfter[start + len - 1] = true;
+  };
+
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (/\s/.test(ch)) {
+      charStart[i] = out.length;
+      charEnd[i] = out.length;
+      i++;
+      continue;
+    }
+
+    if ((ch >= '0' && ch <= '9') || ch === '.') {
+      const start = i;
+      let hasDot = false;
+      while (i < raw.length) {
+        const c = raw[i];
+        if (c >= '0' && c <= '9') {
+          i++;
+        } else if (c === '.' && !hasDot) {
+          hasDot = true;
+          i++;
+        } else if (
+          (c === 'e' || c === 'E') &&
+          i + 1 < raw.length &&
+          ((raw[i + 1] >= '0' && raw[i + 1] <= '9') ||
+            ((raw[i + 1] === '+' || raw[i + 1] === '-') &&
+              i + 2 < raw.length &&
+              raw[i + 2] >= '0' &&
+              raw[i + 2] <= '9'))
+        ) {
+          i++;
+          if (raw[i] === '+' || raw[i] === '-') i++;
+          while (i < raw.length && raw[i] >= '0' && raw[i] <= '9') i++;
+          break;
+        } else {
+          break;
+        }
+      }
+      appendFormattedNumberSlice(start, i);
+      prevWasValue = true;
+      continue;
+    }
+
+    if (raw.startsWith('ⁿ√', i)) {
+      appendBinaryOp(i, 2, 'ⁿ√');
+      prevWasValue = false;
+      i += 2;
+      continue;
+    }
+
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+      const start = i;
+      while (
+        i < raw.length &&
+        ((raw[i] >= 'a' && raw[i] <= 'z') || (raw[i] >= 'A' && raw[i] <= 'Z'))
+      ) {
+        i++;
+      }
+      const ident = raw.slice(start, i);
+      if (ident === 'nPr' || ident === 'nCr') {
+        appendBinaryOp(start, ident.length, ident);
+        prevWasValue = false;
+      } else {
+        for (let k = 0; k < ident.length; k++) {
+          charStart[start + k] = out.length;
+          out += ident[k];
+          charEnd[start + k] = out.length;
+        }
+        prevWasValue = ident === 'ANS' || ident === 'ans' || ident === 'e' || ident === 'pi';
+      }
+      continue;
+    }
+
+    if (ch === '+' || ch === '×' || ch === '÷') {
+      appendBinaryOp(i, 1, ch);
+      prevWasValue = false;
+    } else if (ch === '-' || ch === '−') {
+      if (prevWasValue) {
+        appendBinaryOp(i, 1, ch);
+      } else {
+        charStart[i] = out.length;
+        out += ch;
+        charEnd[i] = out.length;
+      }
+      prevWasValue = false;
+    } else if (ch === '^' || ch === '√' || ch === '(') {
+      charStart[i] = out.length;
+      out += ch;
+      charEnd[i] = out.length;
+      prevWasValue = false;
+    } else if (ch === ')' || ch === '!' || ch === '%' || ch === 'π') {
+      charStart[i] = out.length;
+      out += ch;
+      charEnd[i] = out.length;
+      prevWasValue = true;
+    } else if (ch === ',') {
+      charStart[i] = out.length;
+      out += ', ';
+      charEnd[i] = out.length - 1;
+      hasTrailingSpaceAfter[i] = true;
+      prevWasValue = false;
+    } else {
+      charStart[i] = out.length;
+      out += ch;
+      charEnd[i] = out.length;
+      prevWasValue = false;
+    }
+    i++;
+  }
+
+  const formatted = out.trimEnd();
+  const clampDisplay = (v: number) => Math.max(0, Math.min(formatted.length, v));
+  const rawToDisplay = new Array<number>(raw.length + 1);
+  rawToDisplay[0] = 0;
+  for (let r = 1; r < raw.length; r++) {
+    rawToDisplay[r] = hasTrailingSpaceAfter[r - 1]
+      ? clampDisplay(charStart[r])
+      : clampDisplay(charEnd[r - 1]);
+  }
+  rawToDisplay[raw.length] = formatted.length;
+
+  const displayToRaw = new Array<number>(formatted.length + 1);
+  for (let d = 0; d <= formatted.length; d++) {
+    let count = 0;
+    while (count < raw.length && charStart[count] >= 0 && charStart[count] < d) {
+      count++;
+    }
+    displayToRaw[d] = snapCursorToTokenBoundary(raw, count);
+  }
+
+  return { formatted, rawToDisplay, displayToRaw };
+}
+
+export function formatExpressionForDisplay(raw: string): string {
+  return formatExpressionWithMapping(raw).formatted;
+}
+
+export function snapCursorToTokenBoundary(raw: string, cursor: number): number {
+  const clamped = Math.max(0, Math.min(raw.length, cursor));
+  let i = 0;
+  while (i < raw.length) {
+    const match = ATOMIC_TOKENS.find((tok) => raw.startsWith(tok, i));
+    if (match) {
+      const end = i + match.length;
+      if (clamped > i && clamped < end) {
+        return clamped - i < end - clamped ? i : end;
+      }
+      i = end;
+    } else {
+      i++;
+    }
+  }
+  return clamped;
+}
+
+export function moveCursorLeft(raw: string, cursor: number): number {
+  const pos = Math.max(0, Math.min(raw.length, cursor));
+  if (pos === 0) return 0;
+  const prefix = raw.slice(0, pos);
+  const match = ATOMIC_TOKENS.find((tok) => prefix.endsWith(tok));
+  return match ? pos - match.length : pos - 1;
+}
+
+export function moveCursorRight(raw: string, cursor: number): number {
+  const pos = Math.max(0, Math.min(raw.length, cursor));
+  if (pos >= raw.length) return raw.length;
+  const suffix = raw.slice(pos);
+  const match = ATOMIC_TOKENS.find((tok) => suffix.startsWith(tok));
+  return match ? pos + match.length : pos + 1;
+}
+
+export function insertAtCursor(
+  raw: string,
+  cursor: number,
+  token: string,
+  justEvaluated: boolean,
+  isOperatorStart: boolean
+): { expression: string; cursorPosition: number } {
+  if (justEvaluated && !isOperatorStart && cursor >= raw.length) {
+    return { expression: token, cursorPosition: token.length };
+  }
+  const pos = Math.max(0, Math.min(raw.length, cursor));
+  const nextExpr = raw.slice(0, pos) + token + raw.slice(pos);
+  return { expression: nextExpr, cursorPosition: pos + token.length };
+}
+
+export function backspaceAtCursor(
+  raw: string,
+  cursor: number
+): { expression: string; cursorPosition: number } {
+  const pos = Math.max(0, Math.min(raw.length, cursor));
+  if (pos === 0) return { expression: raw, cursorPosition: 0 };
+  const prefix = raw.slice(0, pos);
+  const match = ATOMIC_TOKENS.find((tok) => prefix.endsWith(tok));
+  const deleteLen = match ? match.length : 1;
+  const nextExpr = raw.slice(0, pos - deleteLen) + raw.slice(pos);
+  return { expression: nextExpr, cursorPosition: pos - deleteLen };
+}
+
 export function evaluateExpression(
   expression: string,
   angleMode: AngleMode = 'DEG',
@@ -736,28 +1031,5 @@ export function applyNegateToExpression(expr: string): string {
 }
 
 export function backspaceExpression(expr: string): string {
-  if (!expr) return '';
-  const suffixes = [
-    'asin(',
-    'acos(',
-    'atan(',
-    'sqrt(',
-    'sin(',
-    'cos(',
-    'tan(',
-    'log(',
-    'abs(',
-    'ln(',
-    'ANS',
-    'nPr',
-    'nCr',
-    'ⁿ√',
-    '√(',
-  ];
-  for (const s of suffixes) {
-    if (expr.endsWith(s)) {
-      return expr.slice(0, expr.length - s.length);
-    }
-  }
-  return expr.slice(0, -1);
+  return backspaceAtCursor(expr, expr.length).expression;
 }

@@ -6,6 +6,7 @@ import { PrecisionKey } from './PrecisionKey';
 
 interface CalculatorViewProps {
   expression: string;
+  cursorPosition: number;
   previousExpression: string | null;
   livePreview: string | null;
   errorMessage: string | null;
@@ -15,6 +16,9 @@ interface CalculatorViewProps {
   hasMemory: boolean;
   hapticsEnabled: boolean;
   isSplitPane: boolean;
+  onCursorChange: (position: number) => void;
+  onMoveCursorLeft: () => void;
+  onMoveCursorRight: () => void;
   onToggleAngleMode: () => void;
   onToggleSecondShift: () => void;
   onAppendToken: (token: string) => void;
@@ -29,6 +33,7 @@ interface CalculatorViewProps {
 
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
   expression,
+  cursorPosition,
   previousExpression,
   livePreview,
   errorMessage,
@@ -38,6 +43,9 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   hasMemory,
   hapticsEnabled,
   isSplitPane,
+  onCursorChange,
+  onMoveCursorLeft,
+  onMoveCursorRight,
   onToggleAngleMode,
   onToggleSecondShift,
   onAppendToken,
@@ -192,6 +200,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         <div className="w-[36%] h-full min-h-0">
           <OverheadStackedDisplay
             expression={expression}
+            cursorPosition={cursorPosition}
+            onCursorChange={onCursorChange}
+            onMoveCursorLeft={onMoveCursorLeft}
+            onMoveCursorRight={onMoveCursorRight}
             livePreview={livePreview}
             errorMessage={errorMessage}
             previousExpression={previousExpression}
@@ -217,6 +229,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       <div className={`${isSciExpanded ? 'flex-[0.26] min-h-[116px]' : 'flex-[0.38] min-h-[160px]'} transition-all duration-200`}>
         <OverheadStackedDisplay
           expression={expression}
+          cursorPosition={cursorPosition}
+          onCursorChange={onCursorChange}
+          onMoveCursorLeft={onMoveCursorLeft}
+          onMoveCursorRight={onMoveCursorRight}
           livePreview={livePreview}
           errorMessage={errorMessage}
           previousExpression={previousExpression}

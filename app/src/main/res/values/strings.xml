@@ -28,4 +28,6 @@
     <string name="copied_feedback">Copied</string>
     <string name="toggle_scientific">SCI</string>
     <string name="cd_toggle_scientific">Toggle scientific keypad</string>
+    <string name="cd_cursor_left">Move cursor left</string>
+    <string name="cd_cursor_right">Move cursor right</string>
 </resources>

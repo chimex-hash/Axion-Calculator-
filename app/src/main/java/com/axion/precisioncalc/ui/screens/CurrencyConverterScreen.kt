@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.axion.precisioncalc.R
 import com.axion.precisioncalc.domain.CurrencyEngine
 import com.axion.precisioncalc.domain.CurrencyInfo
+import com.axion.precisioncalc.domain.ScientificEngine
 import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.KeyVariant
@@ -150,7 +151,7 @@ fun CurrencyConverterScreen(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${fromInfo?.symbol ?: ""} ${state.currencyInput}",
+                        text = "${fromInfo?.symbol ?: ""} ${ScientificEngine.formatNumberForDisplay(state.currencyInput)}",
                         style = TabularPreviewStyle.copy(fontSize = 25.sp, color = palette.textPrimary)
                     )
                 }
@@ -162,7 +163,7 @@ fun CurrencyConverterScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "1 ${state.currencyFrom} = ${state.currencyEffectiveRate} ${state.currencyTo}",
+                    text = "1 ${state.currencyFrom} = ${ScientificEngine.formatNumberForDisplay(state.currencyEffectiveRate)} ${state.currencyTo}",
                     color = palette.textMuted,
                     fontSize = 12.sp
                 )
@@ -215,7 +216,7 @@ fun CurrencyConverterScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${toInfo?.symbol ?: ""} ${state.currencyOutput}",
+                            text = "${toInfo?.symbol ?: ""} ${ScientificEngine.formatNumberForDisplay(state.currencyOutput)}",
                             style = TabularPreviewStyle.copy(fontSize = 25.sp, color = palette.accentCyan),
                             modifier = Modifier.weight(1f)
                         )

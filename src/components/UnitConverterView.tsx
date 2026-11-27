@@ -6,6 +6,7 @@ import {
   type UnitCategoryId,
   type UnitDefinition,
 } from '../engine/unitConverter';
+import { formatNumberForDisplay } from '../engine/scientificEngine';
 import { copyToClipboard } from '../utils/clipboard';
 import { PrecisionKey } from './PrecisionKey';
 
@@ -177,7 +178,7 @@ export const UnitConverterView: React.FC<UnitConverterViewProps> = ({
               data-testid="unit-input-value"
               className="font-tnum text-2xl sm:text-3xl font-semibold text-[#0F172A] dark:text-[#F1F5F9] break-all leading-tight"
             >
-              {inputValue}
+              {formatNumberForDisplay(inputValue)}
             </p>
             <span className="font-tnum text-xs text-slate-500 dark:text-slate-400 shrink-0">
               {fromUnit.symbol}
@@ -220,7 +221,7 @@ export const UnitConverterView: React.FC<UnitConverterViewProps> = ({
               data-testid="unit-output-value"
               className="font-tnum text-2xl sm:text-3xl font-semibold text-[#007C91] dark:text-[#00E5FF] break-all leading-tight"
             >
-              {convertedOutput}
+              {formatNumberForDisplay(convertedOutput)}
             </p>
             <button
               type="button"

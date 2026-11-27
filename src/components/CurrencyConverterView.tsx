@@ -15,6 +15,7 @@ import {
   fetchLiveRates,
   type CurrencyInfo,
 } from '../engine/currencyConverter';
+import { formatNumberForDisplay } from '../engine/scientificEngine';
 import { usePersistentState } from '../hooks/usePersistentState';
 import { copyToClipboard } from '../utils/clipboard';
 import { PrecisionKey } from './PrecisionKey';
@@ -200,14 +201,14 @@ export const CurrencyConverterView: React.FC<CurrencyConverterViewProps> = ({
           data-testid="currency-input-value"
           className="font-tnum text-2xl sm:text-3xl font-semibold text-[#0F172A] dark:text-[#F1F5F9] break-all leading-tight"
         >
-          {fromCurrency.symbol} {amountInput}
+          {fromCurrency.symbol} {formatNumberForDisplay(amountInput)}
         </p>
       </div>
 
       {/* Rate Line + Swap */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <p className="font-tnum text-xs text-slate-500 dark:text-slate-400">
-          1 {fromCode} = {effectiveRate} {toCode}
+          1 {fromCode} = {formatNumberForDisplay(effectiveRate)} {toCode}
         </p>
         <button
           type="button"
@@ -242,7 +243,7 @@ export const CurrencyConverterView: React.FC<CurrencyConverterViewProps> = ({
             data-testid="currency-output-value"
             className="font-tnum text-2xl sm:text-3xl font-semibold text-[#007C91] dark:text-[#00E5FF] break-all leading-tight"
           >
-            {toCurrency.symbol} {formattedResult}
+            {toCurrency.symbol} {formatNumberForDisplay(formattedResult)}
           </p>
           <button
             type="button"

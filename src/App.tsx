@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Decimal from 'decimal.js';
 import {
   applyReciprocalToExpression,
-  backspaceExpression,
+  backspaceAtCursor,
   evaluateExpression,
   evaluateLivePreview,
   formatDecimalResult,
+  insertAtCursor,
+  moveCursorLeft,
+  moveCursorRight,
+  snapCursorToTokenBoundary,
   type AngleMode,
 } from './engine/scientificEngine';
 import { usePersistentState } from './hooks/usePersistentState';
@@ -36,11 +40,16 @@ export default function App() {
   // Calculator Session State
   const [angleMode, setAngleMode] = useState<AngleMode>(defaultAngleMode);
   const [isSecondShift, setIsSecondShift] = useState(false);
-  const [expression, setExpression] = useState('');
+  const [calcInput, setCalcInput] = useState({
+    expression: '',
+    cursorPosition: 0,
+    justEvaluated: false,
+  });
   const [previousExpression, setPreviousExpression] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [ansValue, setAnsValue] = useState('0');
-  const [justEvaluated, setJustEvaluated] = useState(false);
+
+  const { expression, cursorPosition, justEvaluated } = calcInput;
 
   // Viewport detection for adaptive portrait vs landscape / widescreen split
   const [viewport, setViewport] = useState(() => ({
@@ -109,35 +118,76 @@ export default function App() {
   };
 
   // Calculator Actions
-  const appendToken = useCallback(
-    (token: string) => {
-      setErrorMessage(null);
-      setExpression((prev) => {
-        const base = justEvaluated && !OPERATOR_TOKENS.has(token) ? '' : prev;
-        return base + token;
-      });
-      setJustEvaluated(false);
-    },
-    [justEvaluated]
-  );
+  const handleCursorChange = useCallback((position: number) => {
+    setCalcInput((prev) => ({
+      ...prev,
+      cursorPosition: snapCursorToTokenBoundary(prev.expression, position),
+      justEvaluated: false,
+    }));
+  }, []);
+
+  const handleMoveCursorLeft = useCallback(() => {
+    setCalcInput((prev) => ({
+      ...prev,
+      cursorPosition: moveCursorLeft(prev.expression, prev.cursorPosition),
+      justEvaluated: false,
+    }));
+  }, []);
+
+  const handleMoveCursorRight = useCallback(() => {
+    setCalcInput((prev) => ({
+      ...prev,
+      cursorPosition: moveCursorRight(prev.expression, prev.cursorPosition),
+      justEvaluated: false,
+    }));
+  }, []);
+
+  const appendToken = useCallback((token: string) => {
+    setErrorMessage(null);
+    setCalcInput((prev) => {
+      const res = insertAtCursor(
+        prev.expression,
+        prev.cursorPosition,
+        token,
+        prev.justEvaluated,
+        OPERATOR_TOKENS.has(token)
+      );
+      return {
+        expression: res.expression,
+        cursorPosition: res.cursorPosition,
+        justEvaluated: false,
+      };
+    });
+  }, []);
 
   const handleReciprocal = useCallback(() => {
     setErrorMessage(null);
-    setExpression((prev) => applyReciprocalToExpression(prev));
-    setJustEvaluated(false);
+    setCalcInput((prev) => {
+      const nextExpr = applyReciprocalToExpression(prev.expression);
+      return {
+        expression: nextExpr,
+        cursorPosition: nextExpr.length,
+        justEvaluated: false,
+      };
+    });
   }, []);
 
   const handleClearAll = useCallback(() => {
-    setExpression('');
+    setCalcInput({ expression: '', cursorPosition: 0, justEvaluated: false });
     setPreviousExpression(null);
     setErrorMessage(null);
-    setJustEvaluated(false);
   }, []);
 
   const handleBackspace = useCallback(() => {
     setErrorMessage(null);
-    setExpression((prev) => backspaceExpression(prev));
-    setJustEvaluated(false);
+    setCalcInput((prev) => {
+      const res = backspaceAtCursor(prev.expression, prev.cursorPosition);
+      return {
+        expression: res.expression,
+        cursorPosition: res.cursorPosition,
+        justEvaluated: false,
+      };
+    });
   }, []);
 
   const handleEvaluate = useCallback(() => {
@@ -152,10 +202,13 @@ export default function App() {
         timestamp: Date.now(),
       };
       setPreviousExpression(`${expression} =`);
-      setExpression(res.formatted);
+      setCalcInput({
+        expression: res.formatted,
+        cursorPosition: res.formatted.length,
+        justEvaluated: true,
+      });
       setAnsValue(res.formatted);
       setErrorMessage(null);
-      setJustEvaluated(true);
       setHistory((prev) => [entry, ...prev].slice(0, 100));
     } else {
       setErrorMessage(res.error);
@@ -192,7 +245,13 @@ export default function App() {
       ) {
         return;
       }
-      if (e.key >= '0' && e.key <= '9') appendToken(e.key);
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleMoveCursorLeft();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleMoveCursorRight();
+      } else if (e.key >= '0' && e.key <= '9') appendToken(e.key);
       else if (/^[a-zA-Z]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         appendToken(e.key);
       } else if (e.key === '.') appendToken('.');
@@ -227,6 +286,8 @@ export default function App() {
     handleEvaluate,
     handleBackspace,
     handleClearAll,
+    handleMoveCursorLeft,
+    handleMoveCursorRight,
   ]);
 
   const livePreview = evaluateLivePreview(expression, angleMode, ansValue);
@@ -254,6 +315,7 @@ export default function App() {
         {mode === 'calculator' && (
           <CalculatorView
             expression={expression}
+            cursorPosition={cursorPosition}
             previousExpression={previousExpression}
             livePreview={livePreview}
             errorMessage={errorMessage}
@@ -263,6 +325,9 @@ export default function App() {
             hasMemory={hasMemory}
             hapticsEnabled={hapticsEnabled}
             isSplitPane={isSplitPane}
+            onCursorChange={handleCursorChange}
+            onMoveCursorLeft={handleMoveCursorLeft}
+            onMoveCursorRight={handleMoveCursorRight}
             onToggleAngleMode={() =>
               setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))
             }
@@ -317,10 +382,13 @@ export default function App() {
         history={history}
         onSelectEntry={(entry) => {
           setMode('calculator');
-          setExpression(entry.expression);
+          setCalcInput({
+            expression: entry.expression,
+            cursorPosition: entry.expression.length,
+            justEvaluated: false,
+          });
           setAngleMode(entry.angleMode);
           setErrorMessage(null);
-          setJustEvaluated(false);
         }}
         onClearHistory={() => setHistory([])}
       />

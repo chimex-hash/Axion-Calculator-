@@ -26,6 +26,12 @@ sealed interface EvalResult {
     data class Error(val message: String) : EvalResult
 }
 
+data class FormattedExpression(
+    val formatted: String,
+    val rawToDisplay: IntArray,
+    val displayToRaw: IntArray
+)
+
 object ScientificEngine {
     private val MC = MathContext(34, RoundingMode.HALF_UP)
     private val DISPLAY_MC = MathContext(15, RoundingMode.HALF_UP)
@@ -216,6 +222,288 @@ object ScientificEngine {
         } else {
             rounded.toPlainString()
         }
+    }
+
+    fun formatNumberForDisplay(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val expIdx = raw.indexOfFirst { it == 'e' || it == 'E' }
+        val mantissa = if (expIdx >= 0) raw.substring(0, expIdx) else raw
+        val exponent = if (expIdx >= 0) raw.substring(expIdx) else ""
+
+        val sign = if (mantissa.startsWith("-") || mantissa.startsWith("+")) mantissa.substring(0, 1) else ""
+        val unsignedMantissa = if (sign.isNotEmpty()) mantissa.substring(1) else mantissa
+
+        val dotIdx = unsignedMantissa.indexOf('.')
+        val intPart = if (dotIdx >= 0) unsignedMantissa.substring(0, dotIdx) else unsignedMantissa
+        val fracPart = if (dotIdx >= 0) unsignedMantissa.substring(dotIdx) else ""
+
+        val formattedInt = if (intPart.length > 3 && intPart.all { it in '0'..'9' }) {
+            val sb = StringBuilder(intPart.length + intPart.length / 3)
+            val rem = intPart.length % 3
+            for (idx in intPart.indices) {
+                if (idx > 0 && (idx - rem) % 3 == 0) {
+                    sb.append(',')
+                }
+                sb.append(intPart[idx])
+            }
+            sb.toString()
+        } else {
+            intPart
+        }
+
+        return sign + formattedInt + fracPart + exponent
+    }
+
+    private val ATOMIC_TOKENS = listOf(
+        "asin(", "acos(", "atan(", "sqrt(", "sin(", "cos(", "tan(", "log(", "abs(", "ln(",
+        "ANS", "nPr", "nCr", "ⁿ√", "√("
+    )
+
+    fun formatExpressionForDisplay(raw: String): String =
+        formatExpressionWithMapping(raw).formatted
+
+    fun formatExpressionWithMapping(raw: String): FormattedExpression {
+        if (raw.isEmpty()) {
+            return FormattedExpression(
+                formatted = "",
+                rawToDisplay = intArrayOf(0),
+                displayToRaw = intArrayOf(0)
+            )
+        }
+
+        val out = StringBuilder(raw.length + 12)
+        val charStart = IntArray(raw.length) { -1 }
+        val charEnd = IntArray(raw.length) { -1 }
+        val hasTrailingSpaceAfter = BooleanArray(raw.length)
+        var i = 0
+        var prevWasValue = false
+
+        fun appendBinaryOp(rawIndex: Int, tokenLen: Int, op: String) {
+            if (out.isNotEmpty() && out.last() != ' ') {
+                out.append(' ')
+            }
+            val startD = out.length
+            out.append(op)
+            val endD = out.length
+            for (k in 0 until tokenLen) {
+                charStart[rawIndex + k] = startD + k.coerceAtMost(op.length - 1)
+                charEnd[rawIndex + k] = (startD + k + 1).coerceAtMost(endD)
+            }
+            out.append(' ')
+            hasTrailingSpaceAfter[rawIndex + tokenLen - 1] = true
+        }
+
+        fun appendFormattedNumberSlice(startIdx: Int, endIdx: Int) {
+            val slice = raw.substring(startIdx, endIdx)
+            val expIdx = slice.indexOfFirst { it == 'e' || it == 'E' }
+            val mantissa = if (expIdx >= 0) slice.substring(0, expIdx) else slice
+            val dotIdx = mantissa.indexOf('.')
+            val intLen = if (dotIdx >= 0) dotIdx else mantissa.length
+            val useCommas = intLen > 3 && mantissa.substring(0, intLen).all { it in '0'..'9' }
+            val rem = intLen % 3
+
+            for (k in slice.indices) {
+                if (useCommas && k in 1 until intLen && (k - rem) % 3 == 0) {
+                    out.append(',')
+                }
+                charStart[startIdx + k] = out.length
+                out.append(slice[k])
+                charEnd[startIdx + k] = out.length
+            }
+        }
+
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch.isWhitespace()) {
+                charStart[i] = out.length
+                charEnd[i] = out.length
+                i++
+                continue
+            }
+
+            if (ch in '0'..'9' || ch == '.') {
+                val start = i
+                var hasDot = false
+                while (i < raw.length) {
+                    val c = raw[i]
+                    if (c in '0'..'9') {
+                        i++
+                    } else if (c == '.' && !hasDot) {
+                        hasDot = true
+                        i++
+                    } else if ((c == 'e' || c == 'E') && i + 1 < raw.length &&
+                        (raw[i + 1] in '0'..'9' ||
+                            ((raw[i + 1] == '+' || raw[i + 1] == '-') && i + 2 < raw.length && raw[i + 2] in '0'..'9'))
+                    ) {
+                        i++
+                        if (raw[i] == '+' || raw[i] == '-') i++
+                        while (i < raw.length && raw[i] in '0'..'9') i++
+                        break
+                    } else {
+                        break
+                    }
+                }
+                appendFormattedNumberSlice(start, i)
+                prevWasValue = true
+                continue
+            }
+
+            if (raw.startsWith("ⁿ√", i)) {
+                appendBinaryOp(i, 2, "ⁿ√")
+                prevWasValue = false
+                i += 2
+                continue
+            }
+
+            if (ch in 'a'..'z' || ch in 'A'..'Z') {
+                val start = i
+                while (i < raw.length && (raw[i] in 'a'..'z' || raw[i] in 'A'..'Z')) {
+                    i++
+                }
+                val ident = raw.substring(start, i)
+                if (ident == "nPr" || ident == "nCr") {
+                    appendBinaryOp(start, ident.length, ident)
+                    prevWasValue = false
+                } else {
+                    for (k in ident.indices) {
+                        charStart[start + k] = out.length
+                        out.append(ident[k])
+                        charEnd[start + k] = out.length
+                    }
+                    prevWasValue = ident == "ANS" || ident == "ans" || ident == "e" || ident == "pi"
+                }
+                continue
+            }
+
+            when (ch) {
+                '+', '×', '÷' -> {
+                    appendBinaryOp(i, 1, ch.toString())
+                    prevWasValue = false
+                }
+                '-', '−' -> {
+                    if (prevWasValue) {
+                        appendBinaryOp(i, 1, ch.toString())
+                    } else {
+                        charStart[i] = out.length
+                        out.append(ch)
+                        charEnd[i] = out.length
+                    }
+                    prevWasValue = false
+                }
+                '^', '√', '(' -> {
+                    charStart[i] = out.length
+                    out.append(ch)
+                    charEnd[i] = out.length
+                    prevWasValue = false
+                }
+                ')', '!', '%', 'π' -> {
+                    charStart[i] = out.length
+                    out.append(ch)
+                    charEnd[i] = out.length
+                    prevWasValue = true
+                }
+                ',' -> {
+                    charStart[i] = out.length
+                    out.append(", ")
+                    charEnd[i] = out.length + 1 - 1
+                    hasTrailingSpaceAfter[i] = true
+                    prevWasValue = false
+                }
+                else -> {
+                    charStart[i] = out.length
+                    out.append(ch)
+                    charEnd[i] = out.length
+                    prevWasValue = false
+                }
+            }
+            i++
+        }
+
+        val formatted = out.toString().trimEnd()
+        val rawToDisplay = IntArray(raw.length + 1)
+        rawToDisplay[0] = 0
+        for (r in 1 until raw.length) {
+            rawToDisplay[r] = if (hasTrailingSpaceAfter[r - 1]) {
+                charStart[r].coerceIn(0, formatted.length)
+            } else {
+                charEnd[r - 1].coerceIn(0, formatted.length)
+            }
+        }
+        rawToDisplay[raw.length] = formatted.length
+
+        val displayToRaw = IntArray(formatted.length + 1)
+        for (d in 0..formatted.length) {
+            var count = 0
+            while (count < raw.length && charStart[count] in 0 until d) {
+                count++
+            }
+            displayToRaw[d] = snapCursorToTokenBoundary(raw, count)
+        }
+
+        return FormattedExpression(
+            formatted = formatted,
+            rawToDisplay = rawToDisplay,
+            displayToRaw = displayToRaw
+        )
+    }
+
+    fun snapCursorToTokenBoundary(raw: String, cursor: Int): Int {
+        val clamped = cursor.coerceIn(0, raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val match = ATOMIC_TOKENS.firstOrNull { raw.startsWith(it, i) }
+            if (match != null) {
+                val end = i + match.length
+                if (clamped in (i + 1) until end) {
+                    return if (clamped - i < end - clamped) i else end
+                }
+                i = end
+            } else {
+                i++
+            }
+        }
+        return clamped
+    }
+
+    fun moveCursorLeft(raw: String, cursor: Int): Int {
+        val pos = cursor.coerceIn(0, raw.length)
+        if (pos == 0) return 0
+        val prefix = raw.substring(0, pos)
+        val match = ATOMIC_TOKENS.firstOrNull { prefix.endsWith(it) }
+        return if (match != null) pos - match.length else pos - 1
+    }
+
+    fun moveCursorRight(raw: String, cursor: Int): Int {
+        val pos = cursor.coerceIn(0, raw.length)
+        if (pos >= raw.length) return raw.length
+        val suffix = raw.substring(pos)
+        val match = ATOMIC_TOKENS.firstOrNull { suffix.startsWith(it) }
+        return if (match != null) pos + match.length else pos + 1
+    }
+
+    fun insertAtCursor(
+        raw: String,
+        cursor: Int,
+        token: String,
+        justEvaluated: Boolean,
+        isOperatorStart: Boolean
+    ): Pair<String, Int> {
+        if (justEvaluated && !isOperatorStart && cursor >= raw.length) {
+            return token to token.length
+        }
+        val pos = cursor.coerceIn(0, raw.length)
+        val nextExpr = raw.substring(0, pos) + token + raw.substring(pos)
+        return nextExpr to (pos + token.length)
+    }
+
+    fun backspaceAtCursor(raw: String, cursor: Int): Pair<String, Int> {
+        val pos = cursor.coerceIn(0, raw.length)
+        if (pos == 0) return raw to 0
+        val prefix = raw.substring(0, pos)
+        val match = ATOMIC_TOKENS.firstOrNull { prefix.endsWith(it) }
+        val deleteLen = match?.length ?: 1
+        val nextExpr = raw.substring(0, pos - deleteLen) + raw.substring(pos)
+        return nextExpr to (pos - deleteLen)
     }
 
     private class Parser(

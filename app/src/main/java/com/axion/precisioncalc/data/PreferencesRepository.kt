@@ -9,8 +9,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.axion.precisioncalc.domain.AngleMode
 import com.axion.precisioncalc.domain.CurrencyEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,7 +65,7 @@ class PreferencesRepository(private val context: Context) {
             ratesUpdatedAt = prefs[Keys.RATES_UPDATED] ?: "Offline baseline",
             isLiveRateSource = prefs[Keys.RATES_LIVE] ?: false
         )
-    }
+    }.flowOn(Dispatchers.IO)
 
     suspend fun setDarkTheme(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DARK_THEME] = enabled }
@@ -83,7 +86,7 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveHistory(entries: List<HistoryEntry>) {
+    suspend fun saveHistory(entries: List<HistoryEntry>) = withContext(Dispatchers.IO) {
         val arr = JSONArray()
         entries.take(100).forEach { e ->
             arr.put(JSONObject().apply {
@@ -97,7 +100,7 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.HISTORY] = arr.toString() }
     }
 
-    suspend fun saveCachedRates(rates: Map<String, Double>, updatedAt: String, isLive: Boolean) {
+    suspend fun saveCachedRates(rates: Map<String, Double>, updatedAt: String, isLive: Boolean) = withContext(Dispatchers.IO) {
         val obj = JSONObject()
         rates.forEach { (k, v) -> obj.put(k, v) }
         context.dataStore.edit {
