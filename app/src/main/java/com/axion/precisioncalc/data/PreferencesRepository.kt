@@ -170,7 +170,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun saveGpaScale(scale: GpaScale) = withContext(Dispatchers.IO) {
-        context.dataStore.edit { it[Keys.GPA_SCALE] = scale.name }
+        context.axionDataStore.edit { it[Keys.GPA_SCALE] = scale.name }
     }
 
     suspend fun saveGpaCourses(courses: List<CourseEntry>) = withContext(Dispatchers.IO) {
@@ -183,7 +183,7 @@ class PreferencesRepository(private val context: Context) {
                 put("grade", c.grade)
             })
         }
-        context.dataStore.edit { it[Keys.GPA_COURSES] = arr.toString() }
+        context.axionDataStore.edit { it[Keys.GPA_COURSES] = arr.toString() }
     }
 
     suspend fun saveExpenseItems(items: List<ExpenseItem>) = withContext(Dispatchers.IO) {
@@ -195,7 +195,7 @@ class PreferencesRepository(private val context: Context) {
                 put("amount", item.amount)
             })
         }
-        context.dataStore.edit { it[Keys.EXPENSE_ITEMS] = arr.toString() }
+        context.axionDataStore.edit { it[Keys.EXPENSE_ITEMS] = arr.toString() }
     }
 
     private fun decodeHistory(json: String?): List<HistoryEntry> {
