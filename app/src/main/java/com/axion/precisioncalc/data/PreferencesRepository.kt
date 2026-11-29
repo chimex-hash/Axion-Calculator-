@@ -117,8 +117,8 @@ class PreferencesRepository(private val context: Context) {
             currencyFrom = prefs?.get(Keys.CURRENCY_FROM) ?: "USD",
             currencyTo = prefs?.get(Keys.CURRENCY_TO) ?: "NGN",
             cachedRates = decodeRates(prefs?.get(Keys.RATES_JSON)),
-            ratesUpdatedAt = prefs?.get(Keys.RATES_UPDATED] ?: "Offline baseline",
-            isLiveRateSource = prefs?.get(Keys.RATES_LIVE] ?: false
+            ratesUpdatedAt = prefs?.get(Keys.RATES_UPDATED) ?: "Offline baseline",
+            isLiveRateSource = prefs?.get(Keys.RATES_LIVE) ?: false
         )
     }
 

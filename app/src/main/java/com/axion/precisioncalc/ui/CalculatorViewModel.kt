@@ -20,6 +20,7 @@ import com.axion.precisioncalc.domain.StudentHubEngine
 import com.axion.precisioncalc.domain.UnitCategoryId
 import com.axion.precisioncalc.domain.UnitConverterEngine
 import com.axion.precisioncalc.widget.AxionQuickWidgetProvider
+import com.axion.precisioncalc.widget.WidgetPromptHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -174,7 +175,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(onboardingCompleted = true) }
         viewModelScope.launch {
             prefsRepo.setOnboardingCompleted(true)
-            WidgetPromptHelper.maybeShowWidgetPrompt(getApplication())
+            WidgetPromptHelper.maybeShowWidgetPrompt(getApplication<Application>())
         }
     }
 
@@ -348,7 +349,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 viewModelScope.launch {
                     prefsRepo.saveHistory(updatedHistory)
                     prefsRepo.saveActiveCalculatorState(res.formatted, res.formatted.length)
-                    WidgetPromptHelper.maybeShowWidgetPrompt(getApplication())
+                    WidgetPromptHelper.maybeShowWidgetPrompt(getApplication<Application>())
                 }
             }
             is EvalResult.Error -> {
