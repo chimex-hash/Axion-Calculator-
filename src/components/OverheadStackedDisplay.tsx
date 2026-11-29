@@ -344,157 +344,30 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
 
       <div className="my-2.5 h-px w-full bg-[#DCE3EC] dark:bg-[#232D3F]" />
 
-      {/* Pinned footer: cursor nudge + copyable preview or error message */}
-      <div className="min-h-[32px] flex items-center justify-between gap-2">
+      {/* Pinned footer */}
+      <div className="min-h-[28px] flex items-center justify-end">
         {errorMessage ? (
-          <>
-            {cursorNudgeButtons}
-            <p
-              role="alert"
-              data-testid="calc-error"
-              className="flex-1 text-right text-sm sm:text-base font-medium text-[#E11D48] dark:text-[#FB7185] truncate"
-            >
-              {errorMessage}
-            </p>
-          </>
-        ) : formattedCopyable !== null || (transferableResult !== null && hasTransferTargets) ? (
-          <>
-            <div className="flex items-center gap-1 shrink-0">
-              {cursorNudgeButtons}
-              {formattedCopyable !== null && (
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  aria-label="Copy calculator result"
-                  data-testid="calc-copy-btn"
-                  className="flex items-center gap-1 px-2 py-1 min-h-[28px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[#007C91] dark:hover:border-[#00E5FF] transition-colors cursor-pointer shrink-0"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-500" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3 text-[#007C91] dark:text-[#00E5FF]" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              {transferableResult !== null && hasTransferTargets && (
-                <div ref={useInMenuRef} className="relative z-40">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(hapticsEnabled);
-                      setUseInOpen((v) => !v);
-                    }}
-                    aria-haspopup="menu"
-                    aria-expanded={useInOpen}
-                    aria-label="Use result in another mode"
-                    data-testid="use-in-btn"
-                    className="flex items-center gap-1 px-2 py-1 min-h-[28px] rounded-lg bg-[#E6F4F8] dark:bg-[#16222E] border border-[#007C91]/45 dark:border-[#00E5FF]/45 text-[11px] font-semibold text-[#007C91] dark:text-[#00E5FF] hover:opacity-90 active:scale-[0.96] transition-all cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    <ArrowUpRight className="w-3 h-3" />
-                    <span>Use in…</span>
-                  </button>
-
-                  <AnimatePresence>
-                    {useInOpen && (
-                      <motion.div
-                        role="menu"
-                        aria-label="Use result in"
-                        data-testid="use-in-menu"
-                        initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 4, scale: 0.96 }}
-                        transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-                        className="absolute left-0 top-full mt-2 z-50 w-56 rounded-2xl bg-[#FFFFFF] dark:bg-[#161C28] border border-[#DCE3EC] dark:border-[#2A364B] shadow-[0_18px_40px_rgba(0,0,0,0.65)] p-1.5 flex flex-col gap-0.5"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="use-in-bill-tax"
-                          onClick={() => {
-                            triggerHaptic(hapticsEnabled);
-                            setUseInOpen(false);
-                            onUseInBillTax?.(transferableResult);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
-                        >
-                          <Wallet className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
-                          <span>Bill, Discount &amp; Tax</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="use-in-scratchpad"
-                          onClick={() => {
-                            triggerHaptic(hapticsEnabled);
-                            setUseInOpen(false);
-                            onUseInExpenseScratchpad?.(transferableResult);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
-                        >
-                          <Receipt className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
-                          <span>Expense Scratchpad</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="use-in-currency"
-                          onClick={() => {
-                            triggerHaptic(hapticsEnabled);
-                            setUseInOpen(false);
-                            onUseInCurrency?.(transferableResult);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
-                        >
-                          <Coins className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
-                          <span>Currency Converter</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="use-in-unit"
-                          onClick={() => {
-                            triggerHaptic(hapticsEnabled);
-                            setUseInOpen(false);
-                            onUseInUnit?.(transferableResult);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
-                        >
-                          <Ruler className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
-                          <span>Unit Converter</span>
-                        </button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              )}
-            </div>
-
-            {formattedCopyable !== null && (
-              <button
-                type="button"
-                onClick={handleCopy}
-                aria-label={`Result ${formattedCopyable}, tap to copy`}
-                data-testid="live-preview"
-                className="font-tnum text-right text-lg sm:text-2xl font-semibold text-[#007C91] dark:text-[#00E5FF] truncate cursor-pointer min-w-0"
-              >
-                = {formattedCopyable}
-              </button>
-            )}
-          </>
+          <p
+            role="alert"
+            data-testid="calc-error"
+            className="w-full text-right text-sm sm:text-base font-medium text-[#E11D48] dark:text-[#FB7185] truncate"
+          >
+            {errorMessage}
+          </p>
+        ) : formattedCopyable !== null ? (
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label={`Result ${formattedCopyable}, tap to copy`}
+            data-testid="live-preview"
+            className="w-full font-tnum text-right text-lg sm:text-2xl font-semibold text-[#007C91] dark:text-[#00E5FF] truncate cursor-pointer min-w-0"
+          >
+            = {formattedCopyable}
+          </button>
         ) : (
-          <>
-            {cursorNudgeButtons}
-            <span className="text-right text-xs text-slate-400 dark:text-slate-600 font-tnum select-none">
-              Ready
-            </span>
-          </>
+          <span className="w-full text-right text-xs text-slate-400 dark:text-slate-600 font-tnum select-none">
+            Ready
+          </span>
         )}
       </div>
     </div>

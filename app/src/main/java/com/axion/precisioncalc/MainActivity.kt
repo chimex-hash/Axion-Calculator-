@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
@@ -109,6 +110,7 @@ import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.AnimatedOnboardingOverlay
 import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.screens.CalculatorScreen
+import com.axion.precisioncalc.widget.WidgetPromptHelper
 import com.axion.precisioncalc.ui.screens.CurrencyConverterScreen
 import com.axion.precisioncalc.ui.screens.EverydayMoneyScreen
 import com.axion.precisioncalc.ui.screens.StudentHubScreen
@@ -411,6 +413,41 @@ private fun AxionAppShell(
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    StaggeredDrawerItem(visible = isDrawerOpening, index = 8) {
+                        Surface(
+                            onClick = {
+                                triggerHaptic()
+                                WidgetPromptHelper.requestPinWidget(context)
+                                scope.launch { drawerState.close() }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.keyDigitSurface,
+                            border = BorderStroke(1.dp, palette.keyBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Dashboard,
+                                    contentDescription = null,
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    text = "Add Home Screen Widget",
+                                    color = palette.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
                         }
                     }

@@ -254,7 +254,7 @@ private fun BillDiscountTaxSection(
             Column(
                 modifier = Modifier
                     .padding(14.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .let { if (isSplitPane) it.verticalScroll(rememberScrollState()) else it },
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
@@ -362,7 +362,7 @@ private fun BillDiscountTaxSection(
 
     val breakdownPanel: @Composable (Modifier) -> Unit = { mod ->
         Column(
-            modifier = mod.verticalScroll(rememberScrollState()),
+            modifier = mod.let { if (isSplitPane) it.verticalScroll(rememberScrollState()) else it },
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(

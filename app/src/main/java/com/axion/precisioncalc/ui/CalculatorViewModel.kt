@@ -114,6 +114,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                     val activeAngle = if (firstLoad) prefs.defaultAngleMode else curr.angleMode
                     val activeFrom = if (firstLoad) prefs.currencyFrom else curr.currencyFrom
                     val activeTo = if (firstLoad) prefs.currencyTo else curr.currencyTo
+                    val activeExpr = if (firstLoad) prefs.activeExpression else curr.expression
+                    val activeCursor = if (firstLoad) prefs.activeCursor else curr.cursorPosition
                     initializedFromPrefs = true
                     curr.copy(
                         hasHydratedPreferences = true,
@@ -134,7 +136,10 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         gpaCourses = prefs.gpaCourses,
                         gpaSummary = StudentHubEngine.calculateGpa(prefs.gpaCourses, prefs.gpaScale),
                         expenseItems = prefs.expenseItems,
-                        expenseSummary = EverydayMoneyEngine.summarizeExpenses(prefs.expenseItems)
+                        expenseSummary = EverydayMoneyEngine.summarizeExpenses(prefs.expenseItems),
+                        expression = activeExpr,
+                        cursorPosition = activeCursor,
+                        livePreview = ScientificEngine.evaluateLivePreview(activeExpr, activeAngle, curr.ansValue)
                     )
                 }
                 if (_uiState.value.mode == AppMode.CURRENCY_CONVERTER) {
@@ -159,9 +164,18 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun persistExpressionState(expr: String, cursor: Int) {
+        viewModelScope.launch {
+            prefsRepo.saveActiveCalculatorState(expr, cursor)
+        }
+    }
+
     fun completeOnboarding() {
         _uiState.update { it.copy(onboardingCompleted = true) }
-        viewModelScope.launch { prefsRepo.setOnboardingCompleted(true) }
+        viewModelScope.launch {
+            prefsRepo.setOnboardingCompleted(true)
+            WidgetPromptHelper.maybeShowWidgetPrompt(getApplication())
+        }
     }
 
     fun setMode(mode: AppMode) {
@@ -210,6 +224,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     fun setCursorPosition(position: Int) {
         _uiState.update { state ->
             val snapped = ScientificEngine.snapCursorToTokenBoundary(state.expression, position)
+            persistExpressionState(state.expression, snapped)
             state.copy(
                 cursorPosition = snapped,
                 justEvaluated = false
@@ -220,6 +235,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     fun moveCursorLeft() {
         _uiState.update { state ->
             val nextPos = ScientificEngine.moveCursorLeft(state.expression, state.cursorPosition)
+            persistExpressionState(state.expression, nextPos)
             state.copy(
                 cursorPosition = nextPos,
                 justEvaluated = false
@@ -230,6 +246,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     fun moveCursorRight() {
         _uiState.update { state ->
             val nextPos = ScientificEngine.moveCursorRight(state.expression, state.cursorPosition)
+            persistExpressionState(state.expression, nextPos)
             state.copy(
                 cursorPosition = nextPos,
                 justEvaluated = false
@@ -247,6 +264,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 justEvaluated = state.justEvaluated,
                 isOperatorStart = isOperatorStart
             )
+            persistExpressionState(nextExpr, nextCursor)
             state.copy(
                 expression = nextExpr,
                 cursorPosition = nextCursor,
@@ -261,6 +279,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { state ->
             val expr = state.expression
             val nextExpr = if (expr.isBlank()) "1÷(" else "1÷($expr)"
+            persistExpressionState(nextExpr, nextExpr.length)
             state.copy(
                 expression = nextExpr,
                 cursorPosition = nextExpr.length,
@@ -282,11 +301,15 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 justEvaluated = false
             )
         }
+        viewModelScope.launch {
+            prefsRepo.clearActiveCalculatorState()
+        }
     }
 
     fun backspace() {
         _uiState.update { state ->
             val (nextExpr, nextCursor) = ScientificEngine.backspaceAtCursor(state.expression, state.cursorPosition)
+            persistExpressionState(nextExpr, nextCursor)
             state.copy(
                 expression = nextExpr,
                 cursorPosition = nextCursor,
@@ -322,7 +345,11 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         history = updatedHistory
                     )
                 }
-                viewModelScope.launch { prefsRepo.saveHistory(updatedHistory) }
+                viewModelScope.launch {
+                    prefsRepo.saveHistory(updatedHistory)
+                    prefsRepo.saveActiveCalculatorState(res.formatted, res.formatted.length)
+                    WidgetPromptHelper.maybeShowWidgetPrompt(getApplication())
+                }
             }
             is EvalResult.Error -> {
                 _uiState.update { it.copy(errorMessage = res.message) }
@@ -331,6 +358,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun loadHistoryEntry(entry: HistoryEntry) {
+        persistExpressionState(entry.expression, entry.expression.length)
         _uiState.update {
             it.copy(
                 mode = AppMode.CALCULATOR,

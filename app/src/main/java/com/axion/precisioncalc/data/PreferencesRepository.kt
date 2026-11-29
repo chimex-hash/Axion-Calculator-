@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.axion.precisioncalc.domain.AngleMode
@@ -56,7 +57,9 @@ data class UserPreferences(
     val gpaScale: GpaScale = GpaScale.FIVE_POINT,
     val gpaCourses: List<CourseEntry> = StudentHubEngine.defaultStarterCourses(),
     val expenseItems: List<ExpenseItem> = EverydayMoneyEngine.defaultStarterExpenses(),
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val activeExpression: String = "",
+    val activeCursor: Int = 0
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -76,6 +79,8 @@ class PreferencesRepository(private val context: Context) {
         val GPA_COURSES = stringPreferencesKey("gpa_courses_json")
         val EXPENSE_ITEMS = stringPreferencesKey("expense_items_json")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val ACTIVE_EXPRESSION = stringPreferencesKey("active_expression")
+        val ACTIVE_CURSOR = intPreferencesKey("active_cursor")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.axionDataStore.data.map { prefs ->
@@ -96,7 +101,9 @@ class PreferencesRepository(private val context: Context) {
             gpaScale = scale,
             gpaCourses = decodeCourses(prefs[Keys.GPA_COURSES]),
             expenseItems = decodeExpenseItems(prefs[Keys.EXPENSE_ITEMS]),
-            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            activeExpression = prefs[Keys.ACTIVE_EXPRESSION] ?: "",
+            activeCursor = prefs[Keys.ACTIVE_CURSOR] ?: 0
         )
     }.flowOn(Dispatchers.IO)
 
@@ -110,8 +117,8 @@ class PreferencesRepository(private val context: Context) {
             currencyFrom = prefs?.get(Keys.CURRENCY_FROM) ?: "USD",
             currencyTo = prefs?.get(Keys.CURRENCY_TO) ?: "NGN",
             cachedRates = decodeRates(prefs?.get(Keys.RATES_JSON)),
-            ratesUpdatedAt = prefs?.get(Keys.RATES_UPDATED) ?: "Offline baseline",
-            isLiveRateSource = prefs?.get(Keys.RATES_LIVE) ?: false
+            ratesUpdatedAt = prefs?.get(Keys.RATES_UPDATED] ?: "Offline baseline",
+            isLiveRateSource = prefs?.get(Keys.RATES_LIVE] ?: false
         )
     }
 
@@ -129,6 +136,20 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.axionDataStore.edit { it[Keys.HAPTICS] = enabled }
+    }
+
+    suspend fun saveActiveCalculatorState(expression: String, cursor: Int) = withContext(Dispatchers.IO) {
+        context.axionDataStore.edit {
+            it[Keys.ACTIVE_EXPRESSION] = expression
+            it[Keys.ACTIVE_CURSOR] = cursor
+        }
+    }
+
+    suspend fun clearActiveCalculatorState() = withContext(Dispatchers.IO) {
+        context.axionDataStore.edit {
+            it[Keys.ACTIVE_EXPRESSION] = ""
+            it[Keys.ACTIVE_CURSOR] = 0
+        }
     }
 
     suspend fun saveMemory(value: String, hasMemory: Boolean) {

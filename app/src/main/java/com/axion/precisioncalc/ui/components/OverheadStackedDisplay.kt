@@ -309,252 +309,34 @@ fun OverheadStackedDisplay(
 
         when {
             !errorMessage.isNullOrBlank() -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CursorNudgeControls(
-                        canMoveLeft = clampedRawCursor > 0,
-                        canMoveRight = clampedRawCursor < expression.length,
-                        onMoveLeft = {
-                            triggerHaptic()
-                            onMoveCursorLeft()
-                        },
-                        onMoveRight = {
-                            triggerHaptic()
-                            onMoveCursorRight()
-                        }
-                    )
-                    Text(
-                        text = errorMessage,
-                        color = palette.errorText,
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 8.dp)
-                    )
-                }
+                Text(
+                    text = errorMessage,
+                    color = palette.errorText,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            copyableValue != null || (transferableResult != null && hasTransferTargets) -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CursorNudgeControls(
-                            canMoveLeft = clampedRawCursor > 0,
-                            canMoveRight = clampedRawCursor < expression.length,
-                            onMoveLeft = {
-                                triggerHaptic()
-                                onMoveCursorLeft()
-                            },
-                            onMoveRight = {
-                                triggerHaptic()
-                                onMoveCursorRight()
-                            }
-                        )
-                        if (copyableValue != null) {
-                            Surface(
-                                onClick = triggerCopy,
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.keyDigitSurface
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                        contentDescription = stringResource(R.string.cd_copy_result),
-                                        tint = palette.accentCyan,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (showCopied) stringResource(R.string.copied_feedback) else "Copy",
-                                        color = palette.textSecondary,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                        }
-                        if (transferableResult != null && hasTransferTargets) {
-                            Box {
-                                Surface(
-                                    onClick = {
-                                        triggerHaptic()
-                                        showUseInMenu = true
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = palette.keyOperatorSurface,
-                                    border = BorderStroke(1.dp, palette.accentCyan.copy(alpha = 0.45f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.CallMade,
-                                            contentDescription = null,
-                                            tint = palette.accentCyan,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.use_in_chip),
-                                            color = palette.accentCyan,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-
-                                DropdownMenu(
-                                    expanded = showUseInMenu,
-                                    onDismissRequest = { showUseInMenu = false },
-                                    containerColor = palette.surfacePanel
-                                ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.use_in_bill_tax),
-                                                color = palette.textPrimary,
-                                                fontSize = 13.sp
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Default.AccountBalanceWallet,
-                                                contentDescription = null,
-                                                tint = palette.accentCyan,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            triggerHaptic()
-                                            showUseInMenu = false
-                                            onUseInBillTax?.invoke(transferableResult)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.use_in_scratchpad),
-                                                color = palette.textPrimary,
-                                                fontSize = 13.sp
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Default.ReceiptLong,
-                                                contentDescription = null,
-                                                tint = palette.accentCyan,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            triggerHaptic()
-                                            showUseInMenu = false
-                                            onUseInExpenseScratchpad?.invoke(transferableResult)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.use_in_currency),
-                                                color = palette.textPrimary,
-                                                fontSize = 13.sp
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Default.CurrencyExchange,
-                                                contentDescription = null,
-                                                tint = palette.accentCyan,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            triggerHaptic()
-                                            showUseInMenu = false
-                                            onUseInCurrency?.invoke(transferableResult)
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.use_in_unit),
-                                                color = palette.textPrimary,
-                                                fontSize = 13.sp
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Default.Straighten,
-                                                contentDescription = null,
-                                                tint = palette.accentCyan,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            triggerHaptic()
-                                            showUseInMenu = false
-                                            onUseInUnit?.invoke(transferableResult)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (formattedCopyable != null) {
-                        Text(
-                            text = "= $formattedCopyable",
-                            style = TabularPreviewStyle.copy(
-                                color = palette.accentCyan,
-                                textAlign = TextAlign.End
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 6.dp)
-                                .clickable { triggerCopy() }
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
+            formattedCopyable != null -> {
+                Text(
+                    text = "= $formattedCopyable",
+                    style = TabularPreviewStyle.copy(
+                        color = palette.accentCyan,
+                        textAlign = TextAlign.End
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { triggerCopy() }
+                )
             }
             else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CursorNudgeControls(
-                        canMoveLeft = clampedRawCursor > 0,
-                        canMoveRight = clampedRawCursor < expression.length,
-                        onMoveLeft = {
-                            triggerHaptic()
-                            onMoveCursorLeft()
-                        },
-                        onMoveRight = {
-                            triggerHaptic()
-                            onMoveCursorRight()
-                        }
-                    )
-                    Text(
-                        text = "Ready",
-                        color = palette.textMuted,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.End
-                    )
-                }
+                Text(
+                    text = "Ready",
+                    color = palette.textMuted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

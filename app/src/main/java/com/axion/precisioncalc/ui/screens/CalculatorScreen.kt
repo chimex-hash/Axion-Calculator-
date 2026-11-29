@@ -23,18 +23,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.axion.precisioncalc.domain.ScientificEngine
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -187,10 +200,11 @@ fun CalculatorScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // SCI / ƒ(x) Slide-Out Handle Pill
-            Box(
+            // SCI / ƒ(x) Slide-Out Handle Pill & Result Action Chips Row
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     onClick = {
@@ -220,6 +234,132 @@ fun CalculatorScreen(
                             contentDescription = stringResource(R.string.cd_toggle_scientific),
                             tint = if (isScientificExpanded) palette.accentCyan else palette.textSecondary
                         )
+                    }
+                }
+
+                val copyableValue = if (!state.livePreview.isNullOrBlank()) state.livePreview else if (state.justEvaluated && state.expression.isNotBlank()) state.expression else null
+                val transferableResult = ScientificEngine.resolveTransferableNumericResult(
+                    expression = state.expression,
+                    livePreview = state.livePreview,
+                    errorMessage = state.errorMessage,
+                    justEvaluated = state.justEvaluated
+                )
+
+                if (copyableValue != null || transferableResult != null) {
+                    val clipboard = LocalClipboardManager.current
+                    var showCopied by remember { mutableStateOf(false) }
+                    var showUseInMenu by remember { mutableStateOf(false) }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (copyableValue != null) {
+                            Surface(
+                                onClick = {
+                                    triggerHaptic()
+                                    clipboard.setText(AnnotatedString(copyableValue))
+                                    showCopied = true
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.keyDigitSurface,
+                                border = BorderStroke(1.dp, palette.keyBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                        contentDescription = "Copy result",
+                                        tint = palette.accentCyan,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (showCopied) "Copied" else "Copy",
+                                        color = palette.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        if (transferableResult != null) {
+                            Box {
+                                Surface(
+                                    onClick = {
+                                        triggerHaptic()
+                                        showUseInMenu = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.keyOperatorSurface,
+                                    border = BorderStroke(1.dp, palette.accentCyan.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.CallMade,
+                                            contentDescription = null,
+                                            tint = palette.accentCyan,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "Use in…",
+                                            color = palette.accentCyan,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showUseInMenu,
+                                    onDismissRequest = { showUseInMenu = false },
+                                    containerColor = palette.surfacePanel
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Bill, Discount & Tax", color = palette.textPrimary, fontSize = 13.sp) },
+                                        leadingIcon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = palette.accentCyan, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            viewModel.useResultInBillTax(transferableResult)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Expense Scratchpad", color = palette.textPrimary, fontSize = 13.sp) },
+                                        leadingIcon = { Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = palette.accentCyan, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            viewModel.useResultInExpenseScratchpad(transferableResult)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Currency Converter", color = palette.textPrimary, fontSize = 13.sp) },
+                                        leadingIcon = { Icon(Icons.Default.CurrencyExchange, contentDescription = null, tint = palette.accentCyan, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            viewModel.useResultInCurrencyConverter(transferableResult)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Unit Converter", color = palette.textPrimary, fontSize = 13.sp) },
+                                        leadingIcon = { Icon(Icons.Default.Straighten, contentDescription = null, tint = palette.accentCyan, modifier = Modifier.size(18.dp)) },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            viewModel.useResultInUnitConverter(transferableResult)
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
