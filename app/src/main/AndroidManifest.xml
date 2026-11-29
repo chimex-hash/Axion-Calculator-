@@ -41,5 +41,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/axion_quick_widget_info" />
         </receiver>
+
+        <meta-data
+            android:name="com.startapp.sdk.APPLICATION_ID"
+            android:value="210929690" />
+        <meta-data
+            android:name="com.startapp.sdk.RETURN_ADS_ENABLED"
+            android:value="false" />
     </application>
 </manifest>

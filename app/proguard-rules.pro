@@ -1,4 +1,8 @@
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-keepattributes Exceptions,InnerClasses,Signature,Deprecated,SourceFile,LineNumberTable,*Annotation*,EnclosingMethod
+
+# Start.io (StartApp) SDK
+-keep class com.startapp.** { *; }
+-dontwarn com.startapp.**
 
 # Entry points & Widget Receiver
 -keep class com.axion.precisioncalc.MainActivity { *; }

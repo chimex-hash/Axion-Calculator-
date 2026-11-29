@@ -60,6 +60,7 @@ import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.KeyVariant
 import com.axion.precisioncalc.ui.components.PrecisionKey
+import com.axion.precisioncalc.ui.components.StartIoBanner
 import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
@@ -367,18 +368,22 @@ fun UnitConverterScreen(
             }
     ) {
         if (isSplitPane) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-            ) {
-                converterContent(
-                    Modifier
-                        .weight(0.48f)
-                        .fillMaxHeight()
-                )
-                Spacer(modifier = Modifier.width(maxOf(hingeWidthDp, 14.dp)))
-                keypadContent(Modifier.weight(0.52f).fillMaxHeight())
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    converterContent(
+                        Modifier
+                            .weight(0.48f)
+                            .fillMaxHeight()
+                    )
+                    Spacer(modifier = Modifier.width(maxOf(hingeWidthDp, 14.dp)))
+                    keypadContent(Modifier.weight(0.52f).fillMaxHeight())
+                }
+                StartIoBanner(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp))
             }
         } else {
             val keypadHeight = (maxHeight * 0.36f).coerceIn(196.dp, 240.dp)
@@ -388,13 +393,14 @@ fun UnitConverterScreen(
                         .weight(1f)
                         .fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 keypadContent(
                     Modifier
                         .height(keypadHeight)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                 )
+                StartIoBanner(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp))
             }
         }
     }

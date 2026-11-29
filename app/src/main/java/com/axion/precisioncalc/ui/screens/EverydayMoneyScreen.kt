@@ -66,6 +66,7 @@ import com.axion.precisioncalc.domain.ExpenseItem
 import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.EverydayMoneyTab
+import com.axion.precisioncalc.ui.components.StartIoBanner
 import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
@@ -163,6 +164,8 @@ fun EverydayMoneyScreen(
                 }
             }
         }
+
+        StartIoBanner(modifier = Modifier.fillMaxWidth())
     }
 }
 

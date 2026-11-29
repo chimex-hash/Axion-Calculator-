@@ -58,6 +58,7 @@ import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.KeyVariant
 import com.axion.precisioncalc.ui.components.PrecisionKey
+import com.axion.precisioncalc.ui.components.StartIoBanner
 import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
@@ -368,15 +369,18 @@ fun CurrencyConverterScreen(
             )
     ) {
         if (isSplitPane) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                leftColumn(
-                    Modifier
-                        .weight(0.46f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                )
-                Spacer(modifier = Modifier.width(maxOf(hingeWidthDp, 14.dp)))
-                rightKeypad(Modifier.weight(0.54f).fillMaxHeight())
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    leftColumn(
+                        Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                    )
+                    Spacer(modifier = Modifier.width(maxOf(hingeWidthDp, 14.dp)))
+                    rightKeypad(Modifier.weight(0.54f).fillMaxHeight())
+                }
+                StartIoBanner(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         } else {
             val maxTopHeight = maxHeight * 0.56f
@@ -389,6 +393,7 @@ fun CurrencyConverterScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 rightKeypad(Modifier.weight(1f).fillMaxWidth())
+                StartIoBanner(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }
     }

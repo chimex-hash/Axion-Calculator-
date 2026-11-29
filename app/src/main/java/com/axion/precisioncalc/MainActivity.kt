@@ -123,6 +123,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.startapp.sdk.adsbase.StartAppAd
+import com.startapp.sdk.adsbase.StartAppSDK
 
 class MainActivity : ComponentActivity() {
 
@@ -131,6 +133,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initStartIoSdk()
         enableEdgeToEdge()
         pendingLaunchTarget = extractLaunchTarget(intent)
 
@@ -205,12 +208,26 @@ class MainActivity : ComponentActivity() {
         return intent.data?.lastPathSegment?.takeIf { it.isNotBlank() }
     }
 
+    private fun initStartIoSdk() {
+        if (!isStartIoInitialized) {
+            isStartIoInitialized = true
+            try {
+                StartAppSDK.init(this, STARTAPP_APP_ID, false)
+                StartAppAd.disableSplash()
+                StartAppSDK.setTestAdsEnabled(BuildConfig.DEBUG)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     companion object {
         const val ACTION_WIDGET_DEEP_LINK = "com.axion.precisioncalc.ACTION_WIDGET_DEEP_LINK"
         const val EXTRA_WIDGET_TARGET = "com.axion.precisioncalc.EXTRA_WIDGET_TARGET"
         const val TARGET_CALCULATOR = "calculator"
         const val TARGET_CURRENCY = "currency"
         const val TARGET_EXPENSE_SCRATCHPAD = "expense_scratchpad"
+        private const val STARTAPP_APP_ID = "210929690"
+        private var isStartIoInitialized = false
     }
 }
 
