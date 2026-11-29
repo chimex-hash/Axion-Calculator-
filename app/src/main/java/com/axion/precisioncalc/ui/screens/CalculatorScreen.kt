@@ -48,6 +48,7 @@ import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.KeyVariant
 import com.axion.precisioncalc.ui.components.OverheadStackedDisplay
 import com.axion.precisioncalc.ui.components.PrecisionKey
+import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 
 @Composable
@@ -59,6 +60,7 @@ fun CalculatorScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
+    val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
     var isScientificExpanded by rememberSaveable { mutableStateOf(false) }
 
     val keyHandlerModifier = modifier.onPreviewKeyEvent { keyEvent ->
@@ -110,7 +112,8 @@ fun CalculatorScreen(
                     livePreview = state.livePreview,
                     errorMessage = state.errorMessage,
                     previousExpression = state.previousExpression,
-                    justEvaluated = state.justEvaluated
+                    justEvaluated = state.justEvaluated,
+                    hapticsEnabled = state.hapticsEnabled
                 )
             }
 
@@ -165,7 +168,8 @@ fun CalculatorScreen(
                     livePreview = state.livePreview,
                     errorMessage = state.errorMessage,
                     previousExpression = state.previousExpression,
-                    justEvaluated = state.justEvaluated
+                    justEvaluated = state.justEvaluated,
+                    hapticsEnabled = state.hapticsEnabled
                 )
             }
 
@@ -177,7 +181,10 @@ fun CalculatorScreen(
                 contentAlignment = Alignment.CenterStart
             ) {
                 Surface(
-                    onClick = { isScientificExpanded = !isScientificExpanded },
+                    onClick = {
+                        triggerHaptic()
+                        isScientificExpanded = !isScientificExpanded
+                    },
                     shape = RoundedCornerShape(14.dp),
                     color = if (isScientificExpanded) palette.keyOperatorSurface else palette.keySciSurface,
                     border = BorderStroke(

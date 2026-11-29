@@ -14,10 +14,10 @@ object CurrencyEngine {
     private val MC = MathContext(18, RoundingMode.HALF_UP)
 
     val currencies = listOf(
-        CurrencyInfo("USD", "US Dollar", "$"),
         CurrencyInfo("NGN", "Nigerian Naira", "₦"),
-        CurrencyInfo("EUR", "Euro", "€"),
+        CurrencyInfo("USD", "US Dollar", "$"),
         CurrencyInfo("GBP", "British Pound", "£"),
+        CurrencyInfo("EUR", "Euro", "€"),
         CurrencyInfo("CAD", "Canadian Dollar", "C$"),
         CurrencyInfo("GHS", "Ghanaian Cedi", "₵"),
         CurrencyInfo("KES", "Kenyan Shilling", "KSh"),
@@ -75,9 +75,9 @@ object CurrencyEngine {
         customRateEnabled: Boolean,
         customRateStr: String
     ): Pair<String, String> {
-        val amount = amountStr.trim().toBigDecimalOrNull() ?: BigDecimal.ZERO
+        val amount = amountStr.replace(",", "").trim().toBigDecimalOrNull() ?: BigDecimal.ZERO
         if (customRateEnabled) {
-            val rate = customRateStr.trim().toBigDecimalOrNull() ?: BigDecimal.ZERO
+            val rate = customRateStr.replace(",", "").trim().toBigDecimalOrNull() ?: BigDecimal.ZERO
             val result = amount.multiply(rate, MC)
             return formatCurrency(result) to formatRate(rate)
         }

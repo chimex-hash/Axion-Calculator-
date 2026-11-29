@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, Coins, History, Ruler, X } from 'lucide-react';
+import { Calculator, Coins, GraduationCap, Ruler, Wallet, X } from 'lucide-react';
 import type { AngleMode } from '../engine/scientificEngine';
 import type { AppMode } from '../types/app';
 
@@ -8,7 +8,6 @@ interface ModalNavigationDrawerProps {
   onClose: () => void;
   activeMode: AppMode;
   onSelectMode: (mode: AppMode) => void;
-  onOpenHistory: () => void;
   isDarkTheme: boolean;
   onToggleDarkTheme: (dark: boolean) => void;
   defaultAngleMode: AngleMode;
@@ -22,7 +21,6 @@ export const ModalNavigationDrawer: React.FC<ModalNavigationDrawerProps> = ({
   onClose,
   activeMode,
   onSelectMode,
-  onOpenHistory,
   isDarkTheme,
   onToggleDarkTheme,
   defaultAngleMode,
@@ -37,6 +35,16 @@ export const ModalNavigationDrawer: React.FC<ModalNavigationDrawerProps> = ({
       id: 'calculator',
       label: 'Scientific Calculator',
       icon: <Calculator className="w-4 h-4" />,
+    },
+    {
+      id: 'student',
+      label: 'Student Hub',
+      icon: <GraduationCap className="w-4 h-4" />,
+    },
+    {
+      id: 'money',
+      label: 'Everyday Money',
+      icon: <Wallet className="w-4 h-4" />,
     },
     {
       id: 'unit',
@@ -105,18 +113,6 @@ export const ModalNavigationDrawer: React.FC<ModalNavigationDrawerProps> = ({
                   </button>
                 );
               })}
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenHistory();
-                }}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm font-medium text-[#334155] dark:text-[#CBD5E1] hover:bg-slate-200/60 dark:hover:bg-[#141923] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <History className="w-4 h-4" />
-                <span>Calculation History</span>
-              </button>
             </nav>
           </div>
 

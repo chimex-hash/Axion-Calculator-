@@ -71,12 +71,14 @@ fun OverheadStackedDisplay(
     errorMessage: String?,
     previousExpression: String?,
     justEvaluated: Boolean,
+    hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
     val scrollState = rememberScrollState()
     val clipboard = LocalClipboardManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val triggerHaptic = rememberAxionHapticTrigger(hapticsEnabled)
     var showCopied by remember { mutableStateOf(false) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -129,6 +131,7 @@ fun OverheadStackedDisplay(
 
     val triggerCopy = {
         if (!copyableValue.isNullOrBlank()) {
+            triggerHaptic()
             clipboard.setText(AnnotatedString(copyableValue))
             showCopied = true
         }
@@ -251,8 +254,14 @@ fun OverheadStackedDisplay(
                     CursorNudgeControls(
                         canMoveLeft = clampedRawCursor > 0,
                         canMoveRight = clampedRawCursor < expression.length,
-                        onMoveLeft = onMoveCursorLeft,
-                        onMoveRight = onMoveCursorRight
+                        onMoveLeft = {
+                            triggerHaptic()
+                            onMoveCursorLeft()
+                        },
+                        onMoveRight = {
+                            triggerHaptic()
+                            onMoveCursorRight()
+                        }
                     )
                     Text(
                         text = errorMessage,
@@ -278,8 +287,14 @@ fun OverheadStackedDisplay(
                         CursorNudgeControls(
                             canMoveLeft = clampedRawCursor > 0,
                             canMoveRight = clampedRawCursor < expression.length,
-                            onMoveLeft = onMoveCursorLeft,
-                            onMoveRight = onMoveCursorRight
+                            onMoveLeft = {
+                                triggerHaptic()
+                                onMoveCursorLeft()
+                            },
+                            onMoveRight = {
+                                triggerHaptic()
+                                onMoveCursorRight()
+                            }
                         )
                         Surface(
                             onClick = triggerCopy,
@@ -327,8 +342,14 @@ fun OverheadStackedDisplay(
                     CursorNudgeControls(
                         canMoveLeft = clampedRawCursor > 0,
                         canMoveRight = clampedRawCursor < expression.length,
-                        onMoveLeft = onMoveCursorLeft,
-                        onMoveRight = onMoveCursorRight
+                        onMoveLeft = {
+                            triggerHaptic()
+                            onMoveCursorLeft()
+                        },
+                        onMoveRight = {
+                            triggerHaptic()
+                            onMoveCursorRight()
+                        }
                     )
                     Text(
                         text = "Ready",

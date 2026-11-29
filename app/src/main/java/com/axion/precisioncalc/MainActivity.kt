@@ -21,10 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,8 +70,11 @@ import com.axion.precisioncalc.domain.AngleMode
 import com.axion.precisioncalc.domain.ScientificEngine
 import com.axion.precisioncalc.ui.AppMode
 import com.axion.precisioncalc.ui.CalculatorViewModel
+import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.screens.CalculatorScreen
 import com.axion.precisioncalc.ui.screens.CurrencyConverterScreen
+import com.axion.precisioncalc.ui.screens.EverydayMoneyScreen
+import com.axion.precisioncalc.ui.screens.StudentHubScreen
 import com.axion.precisioncalc.ui.screens.UnitConverterScreen
 import com.axion.precisioncalc.ui.theme.AxionCalculatorTheme
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
@@ -143,6 +148,7 @@ private fun AxionAppShell(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showHistorySheet by remember { mutableStateOf(false) }
+    val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
 
     // Predictive Back handling for overlays before app exit
     BackHandler(enabled = showHistorySheet || drawerState.isOpen) {
@@ -184,7 +190,30 @@ private fun AxionAppShell(
                         icon = { Icon(Icons.Default.Calculate, contentDescription = null) },
                         selected = state.mode == AppMode.CALCULATOR,
                         onClick = {
+                            triggerHaptic()
                             vm.setMode(AppMode.CALCULATOR)
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(R.string.nav_student_hub)) },
+                        icon = { Icon(Icons.Default.School, contentDescription = null) },
+                        selected = state.mode == AppMode.STUDENT_HUB,
+                        onClick = {
+                            triggerHaptic()
+                            showHistorySheet = false
+                            vm.setMode(AppMode.STUDENT_HUB)
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(R.string.nav_everyday_money)) },
+                        icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                        selected = state.mode == AppMode.EVERYDAY_MONEY,
+                        onClick = {
+                            triggerHaptic()
+                            showHistorySheet = false
+                            vm.setMode(AppMode.EVERYDAY_MONEY)
                             scope.launch { drawerState.close() }
                         }
                     )
@@ -193,6 +222,8 @@ private fun AxionAppShell(
                         icon = { Icon(Icons.Default.Straighten, contentDescription = null) },
                         selected = state.mode == AppMode.UNIT_CONVERTER,
                         onClick = {
+                            triggerHaptic()
+                            showHistorySheet = false
                             vm.setMode(AppMode.UNIT_CONVERTER)
                             scope.launch { drawerState.close() }
                         }
@@ -202,17 +233,10 @@ private fun AxionAppShell(
                         icon = { Icon(Icons.Default.CurrencyExchange, contentDescription = null) },
                         selected = state.mode == AppMode.CURRENCY_CONVERTER,
                         onClick = {
+                            triggerHaptic()
+                            showHistorySheet = false
                             vm.setMode(AppMode.CURRENCY_CONVERTER)
                             scope.launch { drawerState.close() }
-                        }
-                    )
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(R.string.nav_history)) },
-                        icon = { Icon(Icons.Default.History, contentDescription = null) },
-                        selected = false,
-                        onClick = {
-                            scope.launch { drawerState.close() }
-                            showHistorySheet = true
                         }
                     )
 
@@ -285,7 +309,10 @@ private fun AxionAppShell(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    IconButton(onClick = {
+                        triggerHaptic()
+                        scope.launch { drawerState.open() }
+                    }) {
                         Icon(
                             Icons.Default.Menu,
                             contentDescription = stringResource(R.string.cd_open_menu),
@@ -295,7 +322,10 @@ private fun AxionAppShell(
 
                     if (state.mode == AppMode.CALCULATOR) {
                         Surface(
-                            onClick = { vm.toggleAngleMode() },
+                            onClick = {
+                                triggerHaptic()
+                                vm.toggleAngleMode()
+                            },
                             shape = RoundedCornerShape(999.dp),
                             color = palette.keyOperatorSurface,
                             border = BorderStroke(1.dp, palette.keyOperatorBorder)
@@ -314,10 +344,12 @@ private fun AxionAppShell(
                         }
                     } else {
                         Text(
-                            text = if (state.mode == AppMode.UNIT_CONVERTER) {
-                                stringResource(R.string.nav_unit_converter)
-                            } else {
-                                stringResource(R.string.nav_currency_converter)
+                            text = when (state.mode) {
+                                AppMode.STUDENT_HUB -> stringResource(R.string.nav_student_hub)
+                                AppMode.EVERYDAY_MONEY -> stringResource(R.string.nav_everyday_money)
+                                AppMode.UNIT_CONVERTER -> stringResource(R.string.nav_unit_converter)
+                                AppMode.CURRENCY_CONVERTER -> stringResource(R.string.nav_currency_converter)
+                                AppMode.CALCULATOR -> stringResource(R.string.nav_scientific)
                             },
                             color = palette.textPrimary,
                             fontWeight = FontWeight.SemiBold,
@@ -325,12 +357,19 @@ private fun AxionAppShell(
                         )
                     }
 
-                    IconButton(onClick = { showHistorySheet = true }) {
-                        Icon(
-                            Icons.Default.History,
-                            contentDescription = stringResource(R.string.cd_open_history),
-                            tint = palette.textSecondary
-                        )
+                    if (state.mode == AppMode.CALCULATOR) {
+                        IconButton(onClick = {
+                            triggerHaptic()
+                            showHistorySheet = true
+                        }) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = stringResource(R.string.cd_open_history),
+                                tint = palette.textSecondary
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(48.dp))
                     }
                 }
             }
@@ -338,6 +377,8 @@ private fun AxionAppShell(
             val contentMod = Modifier.padding(innerPadding)
             when (state.mode) {
                 AppMode.CALCULATOR -> CalculatorScreen(state, vm, isSplitPane, hingeWidthDp, contentMod)
+                AppMode.STUDENT_HUB -> StudentHubScreen(state, vm, isSplitPane, hingeWidthDp, contentMod)
+                AppMode.EVERYDAY_MONEY -> EverydayMoneyScreen(state, vm, isSplitPane, hingeWidthDp, contentMod)
                 AppMode.UNIT_CONVERTER -> UnitConverterScreen(state, vm, isSplitPane, hingeWidthDp, contentMod)
                 AppMode.CURRENCY_CONVERTER -> CurrencyConverterScreen(state, vm, isSplitPane, hingeWidthDp, contentMod)
             }

@@ -6,13 +6,13 @@ import java.math.RoundingMode
 
 enum class UnitCategoryId(val label: String) {
     LENGTH("Length"),
-    MASS("Mass"),
+    MASS("Weight/Mass"),
     TEMPERATURE("Temperature"),
+    STORAGE("Data Storage"),
     AREA("Area"),
-    VOLUME("Volume"),
     SPEED("Speed"),
+    VOLUME("Volume"),
     TIME("Time"),
-    STORAGE("Digital Storage"),
     ENERGY("Energy & Power")
 }
 
@@ -21,6 +21,13 @@ data class UnitDef(
     val name: String,
     val symbol: String,
     val toBaseFactor: BigDecimal
+)
+
+data class ConvertedUnitRow(
+    val unit: UnitDef,
+    val rawValue: String,
+    val formattedValue: String,
+    val isBaseUnit: Boolean
 )
 
 object UnitConverterEngine {
@@ -114,7 +121,7 @@ object UnitConverterEngine {
     )
 
     fun convert(valueStr: String, category: UnitCategoryId, fromId: String, toId: String): String {
-        val cleaned = valueStr.trim()
+        val cleaned = valueStr.replace(",", "").trim()
         if (cleaned.isEmpty() || cleaned == "-" || cleaned == ".") return "0"
         val input = cleaned.toBigDecimalOrNull() ?: return "0"
         if (fromId == toId) return format(input)
@@ -139,6 +146,23 @@ object UnitConverterEngine {
         val base = input.multiply(fromUnit.toBaseFactor, MC)
         val out = base.divide(toUnit.toBaseFactor, MC)
         return format(out)
+    }
+
+    fun convertAll(
+        valueStr: String,
+        category: UnitCategoryId,
+        baseUnitId: String
+    ): List<ConvertedUnitRow> {
+        val list = unitsByCategory[category].orEmpty()
+        return list.map { target ->
+            val raw = convert(valueStr, category, baseUnitId, target.id)
+            ConvertedUnitRow(
+                unit = target,
+                rawValue = raw,
+                formattedValue = ScientificEngine.formatNumberForDisplay(raw),
+                isBaseUnit = target.id == baseUnitId
+            )
+        }
     }
 
     private fun format(value: BigDecimal): String {

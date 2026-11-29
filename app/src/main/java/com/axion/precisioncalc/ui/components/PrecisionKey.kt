@@ -19,8 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +43,7 @@ fun PrecisionKey(
     fontSize: TextUnit? = null
 ) {
     val palette = LocalAxionPalette.current
-    val haptic = LocalHapticFeedback.current
+    val triggerHaptic = rememberAxionHapticTrigger(hapticsEnabled)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -109,9 +107,7 @@ fun PrecisionKey(
 
     Surface(
         onClick = {
-            if (hapticsEnabled) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
+            triggerHaptic()
             onClick()
         },
         modifier = modifier

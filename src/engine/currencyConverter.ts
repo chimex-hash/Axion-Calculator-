@@ -7,10 +7,10 @@ export interface CurrencyInfo {
 }
 
 export const CURRENCIES: CurrencyInfo[] = [
-  { code: 'USD', name: 'US Dollar', symbol: '$' },
   { code: 'NGN', name: 'Nigerian Naira', symbol: '₦' },
-  { code: 'EUR', name: 'Euro', symbol: '€' },
+  { code: 'USD', name: 'US Dollar', symbol: '$' },
   { code: 'GBP', name: 'British Pound', symbol: '£' },
+  { code: 'EUR', name: 'Euro', symbol: '€' },
   { code: 'CAD', name: 'Canadian Dollar', symbol: 'C$' },
   { code: 'GHS', name: 'Ghanaian Cedi', symbol: '₵' },
   { code: 'KES', name: 'Kenyan Shilling', symbol: 'KSh' },
@@ -78,7 +78,7 @@ export function convertCurrency(
   ratesVsUsd: Record<string, number>,
   customRateOverride?: { enabled: boolean; rateStr: string }
 ): { formattedResult: string; effectiveRate: string } {
-  const cleaned = amountStr.trim();
+  const cleaned = amountStr.replace(/,/g, '').trim();
   let amount: Decimal;
   try {
     amount = !cleaned || cleaned === '.' || cleaned === '-' ? new Decimal(0) : new Decimal(cleaned);
@@ -89,7 +89,7 @@ export function convertCurrency(
   if (customRateOverride?.enabled) {
     let customRate: Decimal;
     try {
-      const r = customRateOverride.rateStr.trim();
+      const r = customRateOverride.rateStr.replace(/,/g, '').trim();
       customRate = !r || r === '.' ? new Decimal(0) : new Decimal(r);
     } catch {
       customRate = new Decimal(0);
@@ -128,12 +128,17 @@ export function formatRateValue(val: Decimal): string {
 }
 
 export async function fetchLiveRates(): Promise<CachedRatesPayload> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('Offline: using cached exchange rates');
+  }
+
   // Primary: open.er-api.com (no API key required, supports NGN, GHS, KES, ZAR, etc.)
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 7000);
     const res = await fetch('https://open.er-api.com/v6/latest/USD', {
       signal: controller.signal,
+      cache: 'no-store',
     });
     clearTimeout(timer);
     if (res.ok) {
@@ -156,7 +161,13 @@ export async function fetchLiveRates(): Promise<CachedRatesPayload> {
   }
 
   // Secondary: Frankfurter API (no API key required)
-  const res2 = await fetch('https://api.frankfurter.app/latest?from=USD');
+  const controller2 = new AbortController();
+  const timer2 = setTimeout(() => controller2.abort(), 7000);
+  const res2 = await fetch('https://api.frankfurter.app/latest?from=USD', {
+    signal: controller2.signal,
+    cache: 'no-store',
+  });
+  clearTimeout(timer2);
   if (!res2.ok) {
     throw new Error('Unable to reach live exchange rate service');
   }

@@ -6,6 +6,7 @@ import {
   formatNumberForDisplay,
 } from '../engine/scientificEngine';
 import { copyToClipboard } from '../utils/clipboard';
+import { triggerHaptic } from '../utils/haptics';
 
 interface OverheadStackedDisplayProps {
   expression: string;
@@ -17,6 +18,7 @@ interface OverheadStackedDisplayProps {
   errorMessage: string | null;
   previousExpression: string | null;
   justEvaluated: boolean;
+  hapticsEnabled?: boolean;
 }
 
 export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
@@ -28,6 +30,7 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
   livePreview,
   errorMessage,
   previousExpression,
+  hapticsEnabled = true,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeExprRef = useRef<HTMLParagraphElement>(null);
@@ -78,6 +81,7 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
 
   const handleCopy = () => {
     if (!copyableValue) return;
+    triggerHaptic(hapticsEnabled);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
     void copyToClipboard(copyableValue);
@@ -196,7 +200,10 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
     <div className="flex items-center gap-1 shrink-0">
       <button
         type="button"
-        onClick={onMoveCursorLeft}
+        onClick={() => {
+          triggerHaptic(hapticsEnabled);
+          onMoveCursorLeft();
+        }}
         disabled={clampedRawCursor <= 0}
         aria-label="Move cursor left"
         data-testid="cursor-left-btn"
@@ -206,7 +213,10 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
       </button>
       <button
         type="button"
-        onClick={onMoveCursorRight}
+        onClick={() => {
+          triggerHaptic(hapticsEnabled);
+          onMoveCursorRight();
+        }}
         disabled={clampedRawCursor >= expression.length}
         aria-label="Move cursor right"
         data-testid="cursor-right-btn"

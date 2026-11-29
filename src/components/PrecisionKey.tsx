@@ -1,4 +1,5 @@
 import React from 'react';
+import { triggerHaptic } from '../utils/haptics';
 
 export type PrecisionKeyVariant =
   | 'digit'
@@ -28,13 +29,7 @@ export const PrecisionKey: React.FC<PrecisionKeyProps> = ({
   size,
 }) => {
   const handleClick = () => {
-    if (hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try {
-        navigator.vibrate(8);
-      } catch {
-        // Ignore on unsupported browsers
-      }
-    }
+    triggerHaptic(hapticsEnabled);
     onPress();
   };
 

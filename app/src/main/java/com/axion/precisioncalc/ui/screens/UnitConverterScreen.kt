@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,14 +20,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +60,7 @@ import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.KeyVariant
 import com.axion.precisioncalc.ui.components.PrecisionKey
+import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
 import kotlinx.coroutines.delay
@@ -79,18 +75,25 @@ fun UnitConverterScreen(
 ) {
     val palette = LocalAxionPalette.current
     val clipboard = LocalClipboardManager.current
+    val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
     val units = UnitConverterEngine.unitsByCategory[state.unitCategory].orEmpty()
-    val fromUnit = units.find { it.id == state.unitFromId } ?: units.firstOrNull()
-    val toUnit = units.find { it.id == state.unitToId } ?: units.lastOrNull()
+    val baseUnit = units.find { it.id == state.unitFromId } ?: units.firstOrNull()
+    val allConvertedRows = remember(state.unitInput, state.unitCategory, state.unitFromId) {
+        UnitConverterEngine.convertAll(
+            valueStr = state.unitInput,
+            category = state.unitCategory,
+            baseUnitId = baseUnit?.id ?: ""
+        )
+    }
 
-    var pickerTarget by remember { mutableStateOf<String?>(null) }
-    var showCopied by remember { mutableStateOf(false) }
+    var showBasePicker by remember { mutableStateOf(false) }
+    var copiedUnitId by remember { mutableStateOf<String?>(null) }
     val categoryListState = rememberLazyListState()
 
-    LaunchedEffect(showCopied) {
-        if (showCopied) {
+    LaunchedEffect(copiedUnitId) {
+        if (copiedUnitId != null) {
             delay(1500)
-            showCopied = false
+            copiedUnitId = null
         }
     }
 
@@ -115,7 +118,7 @@ fun UnitConverterScreen(
             modifier = mod,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Category LazyRow with 16.dp start/end padding so Length is never clipped
+            // Category selector chips
             LazyRow(
                 state = categoryListState,
                 contentPadding = PaddingValues(horizontal = if (isSplitPane) 4.dp else 16.dp),
@@ -125,7 +128,10 @@ fun UnitConverterScreen(
                 items(UnitCategoryId.entries, key = { it.name }) { cat ->
                     val selected = cat == state.unitCategory
                     Surface(
-                        onClick = { viewModel.selectUnitCategory(cat) },
+                        onClick = {
+                            triggerHaptic()
+                            viewModel.selectUnitCategory(cat)
+                        },
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) palette.accentCyan.copy(alpha = 0.16f) else palette.keyDigitSurface,
                         border = BorderStroke(1.dp, if (selected) palette.accentCyan else palette.keyBorder)
@@ -141,104 +147,132 @@ fun UnitConverterScreen(
                 }
             }
 
-            Column(
+            // Base Unit + Value Input Card
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = palette.surfacePanel,
+                border = BorderStroke(1.dp, palette.accentCyan.copy(alpha = 0.4f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = cardHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = cardHorizontalPadding)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.surfacePanel,
-                    border = BorderStroke(1.dp, palette.keyBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { pickerTarget = "FROM" },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                triggerHaptic()
+                                showBasePicker = true
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
                             Text(
-                                text = "${fromUnit?.name ?: ""} (${fromUnit?.symbol ?: ""})",
+                                text = "BASE UNIT",
+                                color = palette.textMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.7.sp
+                            )
+                            Text(
+                                text = "${baseUnit?.name ?: ""} (${baseUnit?.symbol ?: ""})",
                                 color = palette.textSecondary,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold
                             )
-                            Icon(Icons.Default.ExpandMore, contentDescription = null, tint = palette.accentCyan)
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Icon(Icons.Default.ExpandMore, contentDescription = "Pick base unit", tint = palette.accentCyan)
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
                         Text(
                             text = ScientificEngine.formatNumberForDisplay(state.unitInput),
-                            style = TabularPreviewStyle.copy(fontSize = 26.sp, color = palette.textPrimary)
+                            style = TabularPreviewStyle.copy(fontSize = 26.sp, color = palette.textPrimary),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = baseUnit?.symbol ?: "",
+                            color = palette.accentCyan,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
+            }
 
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // All Converted Units Live List
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = cardHorizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(allConvertedRows, key = { it.unit.id }) { row ->
+                    val isCopied = copiedUnitId == row.unit.id
                     Surface(
-                        onClick = { viewModel.swapUnits() },
+                        onClick = {
+                            triggerHaptic()
+                            viewModel.setUnitFrom(row.unit.id)
+                        },
                         shape = RoundedCornerShape(14.dp),
-                        color = palette.keyOperatorSurface,
-                        border = BorderStroke(1.dp, palette.keyOperatorBorder)
+                        color = if (row.isBaseUnit) palette.keyOperatorSurface else palette.surfacePanel,
+                        border = BorderStroke(
+                            1.dp,
+                            if (row.isBaseUnit) palette.accentCyan.copy(alpha = 0.6f) else palette.keyBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.SwapVert,
-                                contentDescription = stringResource(R.string.cd_swap_units),
-                                tint = palette.accentCyan,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text("Swap", color = palette.accentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.surfacePanel,
-                    border = BorderStroke(1.dp, palette.keyBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { pickerTarget = "TO" },
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "${toUnit?.name ?: ""} (${toUnit?.symbol ?: ""})",
-                                color = palette.textSecondary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Icon(Icons.Default.ExpandMore, contentDescription = null, tint = palette.accentCyan)
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = ScientificEngine.formatNumberForDisplay(state.unitOutput),
-                                style = TabularPreviewStyle.copy(fontSize = 26.sp, color = palette.accentCyan),
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "${row.unit.name} (${row.unit.symbol})",
+                                        color = palette.textMuted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (row.isBaseUnit) {
+                                        Text(
+                                            text = "BASE",
+                                            color = palette.accentCyan,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = row.formattedValue,
+                                    style = TabularPreviewStyle.copy(
+                                        fontSize = 18.sp,
+                                        color = if (row.isBaseUnit) palette.accentCyan else palette.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+
                             Surface(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(state.unitOutput))
-                                    showCopied = true
+                                    triggerHaptic()
+                                    clipboard.setText(AnnotatedString(row.formattedValue))
+                                    copiedUnitId = row.unit.id
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = palette.keyDigitSurface,
                                 border = BorderStroke(1.dp, palette.keyBorder)
                             ) {
@@ -248,15 +282,15 @@ fun UnitConverterScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                        contentDescription = stringResource(R.string.cd_copy_result),
+                                        imageVector = if (isCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                        contentDescription = "Copy ${row.unit.name}",
                                         tint = palette.accentCyan,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = if (showCopied) stringResource(R.string.copied_feedback) else "Copy",
+                                        text = if (isCopied) stringResource(R.string.copied_feedback) else "Copy",
                                         color = palette.textSecondary,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
@@ -340,26 +374,24 @@ fun UnitConverterScreen(
             ) {
                 converterContent(
                     Modifier
-                        .weight(0.46f)
+                        .weight(0.48f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
                 )
                 Spacer(modifier = Modifier.width(maxOf(hingeWidthDp, 14.dp)))
-                keypadContent(Modifier.weight(0.54f).fillMaxHeight())
+                keypadContent(Modifier.weight(0.52f).fillMaxHeight())
             }
         } else {
-            val maxTopHeight = maxHeight * 0.54f
+            val keypadHeight = (maxHeight * 0.36f).coerceIn(196.dp, 240.dp)
             Column(modifier = Modifier.fillMaxSize()) {
                 converterContent(
                     Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .heightIn(max = maxTopHeight)
-                        .verticalScroll(rememberScrollState())
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 keypadContent(
                     Modifier
-                        .weight(1f)
+                        .height(keypadHeight)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                 )
@@ -367,14 +399,13 @@ fun UnitConverterScreen(
         }
     }
 
-    if (pickerTarget != null) {
+    if (showBasePicker) {
         SearchableUnitDialog(
             units = units,
-            onDismiss = { pickerTarget = null },
+            onDismiss = { showBasePicker = false },
             onSelect = { selected ->
-                if (pickerTarget == "FROM") viewModel.setUnitFrom(selected.id)
-                else viewModel.setUnitTo(selected.id)
-                pickerTarget = null
+                viewModel.setUnitFrom(selected.id)
+                showBasePicker = false
             }
         )
     }
@@ -397,7 +428,7 @@ private fun SearchableUnitDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select Unit") },
+        title = { Text("Select Base Unit") },
         text = {
             Column {
                 OutlinedTextField(

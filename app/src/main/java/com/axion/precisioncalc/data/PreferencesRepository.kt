@@ -8,7 +8,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.axion.precisioncalc.domain.AngleMode
+import com.axion.precisioncalc.domain.CourseEntry
 import com.axion.precisioncalc.domain.CurrencyEngine
+import com.axion.precisioncalc.domain.EverydayMoneyEngine
+import com.axion.precisioncalc.domain.ExpenseItem
+import com.axion.precisioncalc.domain.GpaScale
+import com.axion.precisioncalc.domain.StudentHubEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -36,7 +41,10 @@ data class UserPreferences(
     val history: List<HistoryEntry> = emptyList(),
     val cachedRates: Map<String, Double> = CurrencyEngine.defaultUsdRates,
     val ratesUpdatedAt: String = "Offline baseline",
-    val isLiveRateSource: Boolean = false
+    val isLiveRateSource: Boolean = false,
+    val gpaScale: GpaScale = GpaScale.FIVE_POINT,
+    val gpaCourses: List<CourseEntry> = StudentHubEngine.defaultStarterCourses(),
+    val expenseItems: List<ExpenseItem> = EverydayMoneyEngine.defaultStarterExpenses()
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -50,10 +58,14 @@ class PreferencesRepository(private val context: Context) {
         val RATES_JSON = stringPreferencesKey("cached_rates_json")
         val RATES_UPDATED = stringPreferencesKey("rates_updated_at")
         val RATES_LIVE = booleanPreferencesKey("rates_is_live")
+        val GPA_SCALE = stringPreferencesKey("gpa_scale")
+        val GPA_COURSES = stringPreferencesKey("gpa_courses_json")
+        val EXPENSE_ITEMS = stringPreferencesKey("expense_items_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         val angle = if (prefs[Keys.ANGLE_MODE] == AngleMode.RAD.name) AngleMode.RAD else AngleMode.DEG
+        val scale = if (prefs[Keys.GPA_SCALE] == GpaScale.FOUR_POINT.name) GpaScale.FOUR_POINT else GpaScale.FIVE_POINT
         UserPreferences(
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
             defaultAngleMode = angle,
@@ -63,7 +75,10 @@ class PreferencesRepository(private val context: Context) {
             history = decodeHistory(prefs[Keys.HISTORY]),
             cachedRates = decodeRates(prefs[Keys.RATES_JSON]),
             ratesUpdatedAt = prefs[Keys.RATES_UPDATED] ?: "Offline baseline",
-            isLiveRateSource = prefs[Keys.RATES_LIVE] ?: false
+            isLiveRateSource = prefs[Keys.RATES_LIVE] ?: false,
+            gpaScale = scale,
+            gpaCourses = decodeCourses(prefs[Keys.GPA_COURSES]),
+            expenseItems = decodeExpenseItems(prefs[Keys.EXPENSE_ITEMS])
         )
     }.flowOn(Dispatchers.IO)
 
@@ -110,6 +125,35 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun saveGpaScale(scale: GpaScale) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.GPA_SCALE] = scale.name }
+    }
+
+    suspend fun saveGpaCourses(courses: List<CourseEntry>) = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        courses.forEach { c ->
+            arr.put(JSONObject().apply {
+                put("id", c.id)
+                put("code", c.code)
+                put("units", c.units)
+                put("grade", c.grade)
+            })
+        }
+        context.dataStore.edit { it[Keys.GPA_COURSES] = arr.toString() }
+    }
+
+    suspend fun saveExpenseItems(items: List<ExpenseItem>) = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(JSONObject().apply {
+                put("id", item.id)
+                put("label", item.label)
+                put("amount", item.amount)
+            })
+        }
+        context.dataStore.edit { it[Keys.EXPENSE_ITEMS] = arr.toString() }
+    }
+
     private fun decodeHistory(json: String?): List<HistoryEntry> {
         if (json.isNullOrBlank()) return emptyList()
         return try {
@@ -138,6 +182,43 @@ class PreferencesRepository(private val context: Context) {
             map
         } catch (_: Exception) {
             CurrencyEngine.defaultUsdRates
+        }
+    }
+
+    private fun decodeCourses(json: String?): List<CourseEntry> {
+        if (json == null) return StudentHubEngine.defaultStarterCourses()
+        if (json.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                CourseEntry(
+                    id = obj.getString("id"),
+                    code = obj.optString("code", ""),
+                    units = obj.optString("units", "3"),
+                    grade = obj.optString("grade", "A")
+                )
+            }
+        } catch (_: Exception) {
+            StudentHubEngine.defaultStarterCourses()
+        }
+    }
+
+    private fun decodeExpenseItems(json: String?): List<ExpenseItem> {
+        if (json == null) return EverydayMoneyEngine.defaultStarterExpenses()
+        if (json.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                ExpenseItem(
+                    id = obj.getString("id"),
+                    label = obj.optString("label", ""),
+                    amount = obj.optString("amount", "0")
+                )
+            }
+        } catch (_: Exception) {
+            EverydayMoneyEngine.defaultStarterExpenses()
         }
     }
 }

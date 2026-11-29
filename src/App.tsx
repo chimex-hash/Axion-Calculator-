@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import Decimal from 'decimal.js';
 import {
   applyReciprocalToExpression,
@@ -18,8 +18,19 @@ import { TopBar } from './components/TopBar';
 import { ModalNavigationDrawer } from './components/ModalNavigationDrawer';
 import { HistorySheet } from './components/HistorySheet';
 import { CalculatorView } from './components/CalculatorView';
-import { UnitConverterView } from './components/UnitConverterView';
-import { CurrencyConverterView } from './components/CurrencyConverterView';
+
+const StudentHubView = lazy(() =>
+  import('./components/StudentHubView').then((m) => ({ default: m.StudentHubView }))
+);
+const EverydayMoneyView = lazy(() =>
+  import('./components/EverydayMoneyView').then((m) => ({ default: m.EverydayMoneyView }))
+);
+const UnitConverterView = lazy(() =>
+  import('./components/UnitConverterView').then((m) => ({ default: m.UnitConverterView }))
+);
+const CurrencyConverterView = lazy(() =>
+  import('./components/CurrencyConverterView').then((m) => ({ default: m.CurrencyConverterView }))
+);
 
 const OPERATOR_TOKENS = new Set(['+', '-', '×', '÷', '^', 'ⁿ√', 'nPr', 'nCr', '!', '%']);
 
@@ -305,6 +316,7 @@ export default function App() {
         <TopBar
           mode={mode}
           angleMode={angleMode}
+          hapticsEnabled={hapticsEnabled}
           onToggleAngleMode={() =>
             setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))
           }
@@ -343,18 +355,58 @@ export default function App() {
           />
         )}
 
+        {mode === 'student' && (
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                Loading Student Hub…
+              </div>
+            }
+          >
+            <StudentHubView isSplitPane={isSplitPane} />
+          </Suspense>
+        )}
+
+        {mode === 'money' && (
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                Loading Everyday Money…
+              </div>
+            }
+          >
+            <EverydayMoneyView isSplitPane={isSplitPane} />
+          </Suspense>
+        )}
+
         {mode === 'unit' && (
-          <UnitConverterView
-            isSplitPane={isSplitPane}
-            hapticsEnabled={hapticsEnabled}
-          />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                Loading Unit Converter…
+              </div>
+            }
+          >
+            <UnitConverterView
+              isSplitPane={isSplitPane}
+              hapticsEnabled={hapticsEnabled}
+            />
+          </Suspense>
         )}
 
         {mode === 'currency' && (
-          <CurrencyConverterView
-            isSplitPane={isSplitPane}
-            hapticsEnabled={hapticsEnabled}
-          />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                Loading Currency Converter…
+              </div>
+            }
+          >
+            <CurrencyConverterView
+              isSplitPane={isSplitPane}
+              hapticsEnabled={hapticsEnabled}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -362,8 +414,10 @@ export default function App() {
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         activeMode={mode}
-        onSelectMode={(next) => setMode(next)}
-        onOpenHistory={() => setHistoryOpen(true)}
+        onSelectMode={(next) => {
+          setMode(next);
+          if (next !== 'calculator') setHistoryOpen(false);
+        }}
         isDarkTheme={isDarkTheme}
         onToggleDarkTheme={(dark) => setIsDarkTheme(dark)}
         defaultAngleMode={defaultAngleMode}
@@ -377,7 +431,7 @@ export default function App() {
       />
 
       <HistorySheet
-        isOpen={historyOpen}
+        isOpen={historyOpen && mode === 'calculator'}
         onClose={() => setHistoryOpen(false)}
         history={history}
         onSelectEntry={(entry) => {

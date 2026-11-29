@@ -167,11 +167,12 @@ export const CurrencyConverterView: React.FC<CurrencyConverterViewProps> = ({
           type="button"
           onClick={handleRefresh}
           disabled={isRefreshing}
+          data-testid="refresh-rates-btn"
           aria-label="Refresh exchange rates"
-          className="flex items-center gap-1.5 px-3 py-1 min-h-[34px] rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-xs font-medium text-[#007C91] dark:text-[#00E5FF] hover:border-[#007C91] dark:hover:border-[#00E5FF] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+          className="flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-xs font-semibold text-[#007C91] dark:text-[#00E5FF] hover:border-[#007C91] dark:hover:border-[#00E5FF] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
+          <span>Refresh Rates</span>
         </button>
       </div>
 

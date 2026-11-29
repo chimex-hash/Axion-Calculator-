@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -59,6 +58,7 @@ import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.KeyVariant
 import com.axion.precisioncalc.ui.components.PrecisionKey
+import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
 import kotlinx.coroutines.delay
@@ -73,6 +73,7 @@ fun CurrencyConverterScreen(
 ) {
     val palette = LocalAxionPalette.current
     val clipboard = LocalClipboardManager.current
+    val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
     val fromInfo = CurrencyEngine.currencies.find { it.code == state.currencyFrom }
     val toInfo = CurrencyEngine.currencies.find { it.code == state.currencyTo }
     var pickerTarget by remember { mutableStateOf<String?>(null) }
@@ -102,28 +103,57 @@ fun CurrencyConverterScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.currency_last_updated, state.ratesUpdatedAt),
-                    color = palette.textMuted,
-                    fontSize = 12.sp
-                )
-                IconButton(
-                    onClick = { viewModel.refreshCurrencyRates() },
-                    enabled = !state.isRefreshingRates,
-                    modifier = Modifier.size(34.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.currency_last_updated, state.ratesUpdatedAt),
+                        color = palette.textMuted,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = if (state.currencyRefreshError != null) {
+                            state.currencyRefreshError
+                        } else if (state.isLiveRates) {
+                            "Live rates cached offline"
+                        } else {
+                            stringResource(R.string.currency_offline_badge)
+                        },
+                        color = if (state.currencyRefreshError != null) palette.errorText else palette.textMuted,
+                        fontSize = 11.sp
+                    )
+                }
+                Surface(
+                    onClick = {
+                        triggerHaptic()
+                        if (!state.isRefreshingRates) viewModel.refreshCurrencyRates()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.keyDigitSurface,
+                    border = BorderStroke(1.dp, palette.keyBorder)
                 ) {
-                    if (state.isRefreshingRates) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (state.isRefreshingRates) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = palette.accentCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.cd_refresh_rates),
+                                tint = palette.accentCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Text(
+                            text = "Refresh Rates",
                             color = palette.accentCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.cd_refresh_rates),
-                            tint = palette.accentCyan,
-                            modifier = Modifier.size(18.dp)
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -168,7 +198,10 @@ fun CurrencyConverterScreen(
                     fontSize = 12.sp
                 )
                 Surface(
-                    onClick = { viewModel.swapCurrencies() },
+                    onClick = {
+                        triggerHaptic()
+                        viewModel.swapCurrencies()
+                    },
                     shape = RoundedCornerShape(14.dp),
                     color = palette.keyOperatorSurface,
                     border = BorderStroke(1.dp, palette.keyOperatorBorder)
@@ -222,6 +255,7 @@ fun CurrencyConverterScreen(
                         )
                         Surface(
                             onClick = {
+                                triggerHaptic()
                                 clipboard.setText(AnnotatedString(state.currencyOutput))
                                 showCopied = true
                             },

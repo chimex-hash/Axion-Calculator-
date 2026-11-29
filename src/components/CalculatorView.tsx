@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { AngleMode } from '../engine/scientificEngine';
+import { triggerHaptic } from '../utils/haptics';
 import { OverheadStackedDisplay } from './OverheadStackedDisplay';
 import { PrecisionKey } from './PrecisionKey';
 
@@ -208,6 +209,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             errorMessage={errorMessage}
             previousExpression={previousExpression}
             justEvaluated={justEvaluated}
+            hapticsEnabled={hapticsEnabled}
           />
         </div>
 
@@ -237,6 +239,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           errorMessage={errorMessage}
           previousExpression={previousExpression}
           justEvaluated={justEvaluated}
+          hapticsEnabled={hapticsEnabled}
         />
       </div>
 
@@ -244,7 +247,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       <div className="flex items-center justify-between shrink-0 px-0.5">
         <button
           type="button"
-          onClick={() => setIsSciExpanded((v) => !v)}
+          onClick={() => {
+            triggerHaptic(hapticsEnabled);
+            setIsSciExpanded((v) => !v);
+          }}
           aria-expanded={isSciExpanded}
           aria-label="Toggle scientific keypad"
           data-testid="sci-toggle-btn"
@@ -266,14 +272,20 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onAppendToken('nPr')}
+              onClick={() => {
+                triggerHaptic(hapticsEnabled);
+                onAppendToken('nPr');
+              }}
               className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#111722] border border-[#DCE3EC] dark:border-[#232D3F] text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
             >
               nPr
             </button>
             <button
               type="button"
-              onClick={() => onAppendToken('nCr')}
+              onClick={() => {
+                triggerHaptic(hapticsEnabled);
+                onAppendToken('nCr');
+              }}
               className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#111722] border border-[#DCE3EC] dark:border-[#232D3F] text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer"
             >
               nCr

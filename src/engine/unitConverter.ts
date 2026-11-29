@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { formatNumberForDisplay } from './scientificEngine';
 
 export type UnitCategoryId =
   | 'length'
@@ -17,6 +18,13 @@ export interface UnitDefinition {
   symbol: string;
   /** Factor to convert 1 unit -> base unit (not used for temperature). */
   toBaseFactor: string;
+}
+
+export interface ConvertedUnitRow {
+  unit: UnitDefinition;
+  rawValue: string;
+  formattedValue: string;
+  isBaseUnit: boolean;
 }
 
 export interface UnitCategory {
@@ -45,7 +53,7 @@ export const UNIT_CATEGORIES: UnitCategory[] = [
   },
   {
     id: 'mass',
-    label: 'Mass',
+    label: 'Weight/Mass',
     baseUnitId: 'kg',
     units: [
       { id: 'mg', name: 'Milligram', symbol: 'mg', toBaseFactor: '0.000001' },
@@ -68,6 +76,23 @@ export const UNIT_CATEGORIES: UnitCategory[] = [
     ],
   },
   {
+    id: 'storage',
+    label: 'Data Storage',
+    baseUnitId: 'b',
+    units: [
+      { id: 'bit', name: 'Bit', symbol: 'bit', toBaseFactor: '0.125' },
+      { id: 'b', name: 'Byte', symbol: 'B', toBaseFactor: '1' },
+      { id: 'kb', name: 'Kilobyte (SI)', symbol: 'KB', toBaseFactor: '1000' },
+      { id: 'mb', name: 'Megabyte (SI)', symbol: 'MB', toBaseFactor: '1000000' },
+      { id: 'gb', name: 'Gigabyte (SI)', symbol: 'GB', toBaseFactor: '1000000000' },
+      { id: 'tb', name: 'Terabyte (SI)', symbol: 'TB', toBaseFactor: '1000000000000' },
+      { id: 'kib', name: 'Kibibyte (Binary)', symbol: 'KiB', toBaseFactor: '1024' },
+      { id: 'mib', name: 'Mebibyte (Binary)', symbol: 'MiB', toBaseFactor: '1048576' },
+      { id: 'gib', name: 'Gibibyte (Binary)', symbol: 'GiB', toBaseFactor: '1073741824' },
+      { id: 'tib', name: 'Tebibyte (Binary)', symbol: 'TiB', toBaseFactor: '1099511627776' },
+    ],
+  },
+  {
     id: 'area',
     label: 'Area',
     baseUnitId: 'm2',
@@ -80,6 +105,18 @@ export const UNIT_CATEGORIES: UnitCategory[] = [
       { id: 'ft2', name: 'Square Foot', symbol: 'ft²', toBaseFactor: '0.09290304' },
       { id: 'ac', name: 'Acre', symbol: 'ac', toBaseFactor: '4046.8564224' },
       { id: 'mi2', name: 'Square Mile', symbol: 'mi²', toBaseFactor: '2589988.110336' },
+    ],
+  },
+  {
+    id: 'speed',
+    label: 'Speed',
+    baseUnitId: 'ms',
+    units: [
+      { id: 'ms', name: 'Meters per Second', symbol: 'm/s', toBaseFactor: '1' },
+      { id: 'kmh', name: 'Kilometers per Hour', symbol: 'km/h', toBaseFactor: '0.27777777777777778' },
+      { id: 'mph', name: 'Miles per Hour', symbol: 'mph', toBaseFactor: '0.44704' },
+      { id: 'kn', name: 'Knot', symbol: 'kn', toBaseFactor: '0.51444444444444444' },
+      { id: 'mach', name: 'Mach (Sea Level)', symbol: 'Ma', toBaseFactor: '340.29' },
     ],
   },
   {
@@ -98,18 +135,6 @@ export const UNIT_CATEGORIES: UnitCategory[] = [
     ],
   },
   {
-    id: 'speed',
-    label: 'Speed',
-    baseUnitId: 'ms',
-    units: [
-      { id: 'ms', name: 'Meters per Second', symbol: 'm/s', toBaseFactor: '1' },
-      { id: 'kmh', name: 'Kilometers per Hour', symbol: 'km/h', toBaseFactor: '0.27777777777777778' },
-      { id: 'mph', name: 'Miles per Hour', symbol: 'mph', toBaseFactor: '0.44704' },
-      { id: 'kn', name: 'Knot', symbol: 'kn', toBaseFactor: '0.51444444444444444' },
-      { id: 'mach', name: 'Mach (Sea Level)', symbol: 'Ma', toBaseFactor: '340.29' },
-    ],
-  },
-  {
     id: 'time',
     label: 'Time',
     baseUnitId: 's',
@@ -121,23 +146,6 @@ export const UNIT_CATEGORIES: UnitCategory[] = [
       { id: 'day', name: 'Day', symbol: 'd', toBaseFactor: '86400' },
       { id: 'wk', name: 'Week', symbol: 'wk', toBaseFactor: '604800' },
       { id: 'yr', name: 'Year (365d)', symbol: 'yr', toBaseFactor: '31536000' },
-    ],
-  },
-  {
-    id: 'storage',
-    label: 'Digital Storage',
-    baseUnitId: 'b',
-    units: [
-      { id: 'bit', name: 'Bit', symbol: 'bit', toBaseFactor: '0.125' },
-      { id: 'b', name: 'Byte', symbol: 'B', toBaseFactor: '1' },
-      { id: 'kb', name: 'Kilobyte (SI)', symbol: 'KB', toBaseFactor: '1000' },
-      { id: 'mb', name: 'Megabyte (SI)', symbol: 'MB', toBaseFactor: '1000000' },
-      { id: 'gb', name: 'Gigabyte (SI)', symbol: 'GB', toBaseFactor: '1000000000' },
-      { id: 'tb', name: 'Terabyte (SI)', symbol: 'TB', toBaseFactor: '1000000000000' },
-      { id: 'kib', name: 'Kibibyte (Binary)', symbol: 'KiB', toBaseFactor: '1024' },
-      { id: 'mib', name: 'Mebibyte (Binary)', symbol: 'MiB', toBaseFactor: '1048576' },
-      { id: 'gib', name: 'Gibibyte (Binary)', symbol: 'GiB', toBaseFactor: '1073741824' },
-      { id: 'tib', name: 'Tebibyte (Binary)', symbol: 'TiB', toBaseFactor: '1099511627776' },
     ],
   },
   {
@@ -178,7 +186,7 @@ export function convertUnit(
   fromUnitId: string,
   toUnitId: string
 ): string {
-  const cleaned = valueStr.trim();
+  const cleaned = valueStr.replace(/,/g, '').trim();
   if (!cleaned || cleaned === '-' || cleaned === '.') return '0';
 
   let input: Decimal;
@@ -223,4 +231,22 @@ export function convertUnit(
   const baseValue = input.times(new Decimal(fromUnit.toBaseFactor));
   const converted = baseValue.div(new Decimal(toUnit.toBaseFactor));
   return formatConvertedValue(converted);
+}
+
+export function convertAllUnits(
+  valueStr: string,
+  categoryId: UnitCategoryId,
+  baseUnitId: string
+): ConvertedUnitRow[] {
+  const category = UNIT_CATEGORIES.find((c) => c.id === categoryId);
+  if (!category) return [];
+  return category.units.map((target) => {
+    const rawValue = convertUnit(valueStr, categoryId, baseUnitId, target.id);
+    return {
+      unit: target,
+      rawValue,
+      formattedValue: formatNumberForDisplay(rawValue),
+      isBaseUnit: target.id === baseUnitId,
+    };
+  });
 }

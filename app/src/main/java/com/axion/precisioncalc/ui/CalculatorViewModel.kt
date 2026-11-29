@@ -7,9 +7,16 @@ import com.axion.precisioncalc.data.CurrencyRepository
 import com.axion.precisioncalc.data.HistoryEntry
 import com.axion.precisioncalc.data.PreferencesRepository
 import com.axion.precisioncalc.domain.AngleMode
+import com.axion.precisioncalc.domain.CourseEntry
 import com.axion.precisioncalc.domain.CurrencyEngine
 import com.axion.precisioncalc.domain.EvalResult
+import com.axion.precisioncalc.domain.EverydayMoneyEngine
+import com.axion.precisioncalc.domain.ExpenseItem
+import com.axion.precisioncalc.domain.ExpenseSummary
+import com.axion.precisioncalc.domain.GpaScale
+import com.axion.precisioncalc.domain.GpaSummary
 import com.axion.precisioncalc.domain.ScientificEngine
+import com.axion.precisioncalc.domain.StudentHubEngine
 import com.axion.precisioncalc.domain.UnitCategoryId
 import com.axion.precisioncalc.domain.UnitConverterEngine
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +28,7 @@ import java.math.BigDecimal
 import java.util.UUID
 
 enum class AppMode {
-    CALCULATOR, UNIT_CONVERTER, CURRENCY_CONVERTER
+    CALCULATOR, STUDENT_HUB, EVERYDAY_MONEY, UNIT_CONVERTER, CURRENCY_CONVERTER
 }
 
 data class CalculatorUiState(
@@ -59,7 +66,19 @@ data class CalculatorUiState(
     val isRefreshingRates: Boolean = false,
     val currencyRefreshError: String? = null,
     val customRateEnabled: Boolean = false,
-    val customRateInput: String = "1650"
+    val customRateInput: String = "1650",
+    // Student Hub (CGPA)
+    val gpaScale: GpaScale = GpaScale.FIVE_POINT,
+    val gpaCourses: List<CourseEntry> = StudentHubEngine.defaultStarterCourses(),
+    val gpaSummary: GpaSummary = StudentHubEngine.calculateGpa(
+        StudentHubEngine.defaultStarterCourses(),
+        GpaScale.FIVE_POINT
+    ),
+    // Everyday Money — Smart Expense Scratchpad
+    val expenseItems: List<ExpenseItem> = EverydayMoneyEngine.defaultStarterExpenses(),
+    val expenseSummary: ExpenseSummary = EverydayMoneyEngine.summarizeExpenses(
+        EverydayMoneyEngine.defaultStarterExpenses()
+    )
 )
 
 class CalculatorViewModel(application: Application) : AndroidViewModel(application) {
@@ -91,7 +110,12 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         history = prefs.history,
                         cachedRates = prefs.cachedRates,
                         ratesUpdatedAt = prefs.ratesUpdatedAt,
-                        isLiveRates = prefs.isLiveRateSource
+                        isLiveRates = prefs.isLiveRateSource,
+                        gpaScale = prefs.gpaScale,
+                        gpaCourses = prefs.gpaCourses,
+                        gpaSummary = StudentHubEngine.calculateGpa(prefs.gpaCourses, prefs.gpaScale),
+                        expenseItems = prefs.expenseItems,
+                        expenseSummary = EverydayMoneyEngine.summarizeExpenses(prefs.expenseItems)
                     )
                 }
                 if (_uiState.value.mode == AppMode.CURRENCY_CONVERTER) {
@@ -313,8 +337,14 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     // Unit Converter
     fun selectUnitCategory(category: UnitCategoryId) {
         val units = UnitConverterEngine.unitsByCategory[category] ?: return
-        val fromId = units.first().id
-        val toId = units.getOrElse(1) { units.first() }.id
+        val preferredId = when (category) {
+            UnitCategoryId.STORAGE -> "gb"
+            UnitCategoryId.LENGTH -> "km"
+            UnitCategoryId.MASS -> "kg"
+            else -> units.first().id
+        }
+        val fromId = if (units.any { it.id == preferredId }) preferredId else units.first().id
+        val toId = units.firstOrNull { it.id != fromId }?.id ?: fromId
         _uiState.update {
             it.copy(
                 unitCategory = category,
@@ -432,5 +462,103 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
             )
             state.copy(currencyOutput = out, currencyEffectiveRate = eff)
         }
+    }
+
+    // Student Hub — CGPA Calculator
+    fun setGpaScale(scale: GpaScale) {
+        val current = _uiState.value
+        val normalized = current.gpaCourses.map { c ->
+            c.copy(grade = StudentHubEngine.normalizeGradeForScale(c.grade, scale))
+        }
+        val summary = StudentHubEngine.calculateGpa(normalized, scale)
+        _uiState.update {
+            it.copy(gpaScale = scale, gpaCourses = normalized, gpaSummary = summary)
+        }
+        viewModelScope.launch {
+            prefsRepo.saveGpaScale(scale)
+            if (normalized != current.gpaCourses) {
+                prefsRepo.saveGpaCourses(normalized)
+            }
+        }
+    }
+
+    fun addCourse() {
+        val current = _uiState.value
+        val newEntry = CourseEntry(
+            id = UUID.randomUUID().toString(),
+            code = "CRS ${current.gpaCourses.size + 1}",
+            units = "3",
+            grade = "A"
+        )
+        val updated = current.gpaCourses + newEntry
+        val summary = StudentHubEngine.calculateGpa(updated, current.gpaScale)
+        _uiState.update { it.copy(gpaCourses = updated, gpaSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveGpaCourses(updated) }
+    }
+
+    fun updateCourse(id: String, code: String, units: String, grade: String) {
+        val current = _uiState.value
+        val sanitizedUnits = units.filter { it in '0'..'9' || it == '.' }
+        val normalizedGrade = StudentHubEngine.normalizeGradeForScale(grade, current.gpaScale)
+        val updated = current.gpaCourses.map { c ->
+            if (c.id == id) c.copy(code = code, units = sanitizedUnits, grade = normalizedGrade) else c
+        }
+        val summary = StudentHubEngine.calculateGpa(updated, current.gpaScale)
+        _uiState.update { it.copy(gpaCourses = updated, gpaSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveGpaCourses(updated) }
+    }
+
+    fun deleteCourse(id: String) {
+        val current = _uiState.value
+        val updated = current.gpaCourses.filterNot { it.id == id }
+        val summary = StudentHubEngine.calculateGpa(updated, current.gpaScale)
+        _uiState.update { it.copy(gpaCourses = updated, gpaSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveGpaCourses(updated) }
+    }
+
+    fun clearCourses() {
+        val current = _uiState.value
+        val summary = StudentHubEngine.calculateGpa(emptyList(), current.gpaScale)
+        _uiState.update { it.copy(gpaCourses = emptyList(), gpaSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveGpaCourses(emptyList()) }
+    }
+
+    // Everyday Money — Smart Expense Scratchpad
+    fun addExpenseItem() {
+        val current = _uiState.value
+        val newItem = ExpenseItem(
+            id = UUID.randomUUID().toString(),
+            label = "Item ${current.expenseItems.size + 1}",
+            amount = "0"
+        )
+        val updated = current.expenseItems + newItem
+        val summary = EverydayMoneyEngine.summarizeExpenses(updated)
+        _uiState.update { it.copy(expenseItems = updated, expenseSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveExpenseItems(updated) }
+    }
+
+    fun updateExpenseItem(id: String, label: String, amount: String) {
+        val current = _uiState.value
+        val sanitizedAmount = amount.filter { it in '0'..'9' || it == '.' || it == ',' }
+        val updated = current.expenseItems.map { item ->
+            if (item.id == id) item.copy(label = label, amount = sanitizedAmount) else item
+        }
+        val summary = EverydayMoneyEngine.summarizeExpenses(updated)
+        _uiState.update { it.copy(expenseItems = updated, expenseSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveExpenseItems(updated) }
+    }
+
+    fun deleteExpenseItem(id: String) {
+        val current = _uiState.value
+        val updated = current.expenseItems.filterNot { it.id == id }
+        val summary = EverydayMoneyEngine.summarizeExpenses(updated)
+        _uiState.update { it.copy(expenseItems = updated, expenseSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveExpenseItems(updated) }
+    }
+
+    fun clearExpenseItems() {
+        val summary = EverydayMoneyEngine.summarizeExpenses(emptyList())
+        _uiState.update { it.copy(expenseItems = emptyList(), expenseSummary = summary) }
+        viewModelScope.launch { prefsRepo.saveExpenseItems(emptyList()) }
     }
 }
