@@ -136,6 +136,7 @@ fun StudentHubScreen(
                     hingeWidthDp = hingeWidthDp
                 )
                 StudentHubTab.SOLVERS -> StepSolversSection(
+                    hapticsEnabled = state.hapticsEnabled,
                     isSplitPane = isSplitPane,
                     hingeWidthDp = hingeWidthDp
                 )
@@ -189,6 +190,7 @@ private fun CgpaCalculatorSection(
     hingeWidthDp: Dp
 ) {
     val palette = LocalAxionPalette.current
+    val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
     val summary = state.gpaSummary
     val availableGrades = remember(state.gpaScale) {
         StudentHubEngine.gradesForScale(state.gpaScale)
@@ -227,7 +229,10 @@ private fun CgpaCalculatorSection(
                         }
                         ScaleToggleRow(
                             selectedScale = state.gpaScale,
-                            onSelect = { viewModel.setGpaScale(it) }
+                            onSelect = {
+                                triggerHaptic()
+                                viewModel.setGpaScale(it)
+                            }
                         )
                     }
 
@@ -542,10 +547,12 @@ private fun CourseRowCard(
 
 @Composable
 private fun StepSolversSection(
+    hapticsEnabled: Boolean,
     isSplitPane: Boolean,
     hingeWidthDp: Dp
 ) {
     val palette = LocalAxionPalette.current
+    val triggerHaptic = rememberAxionHapticTrigger(hapticsEnabled)
     var subTab by rememberSaveable { mutableStateOf(SolverSubTab.QUADRATIC) }
 
     var aInput by rememberSaveable { mutableStateOf("1") }
@@ -582,7 +589,10 @@ private fun StepSolversSection(
                 ).forEach { (tab, title) ->
                     val selected = subTab == tab
                     Surface(
-                        onClick = { subTab = tab },
+                        onClick = {
+                            triggerHaptic()
+                            subTab = tab
+                        },
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) palette.accentCyan.copy(alpha = 0.16f) else palette.keyDigitSurface,
                         border = BorderStroke(1.dp, if (selected) palette.accentCyan else palette.keyBorder),
@@ -654,7 +664,10 @@ private fun StepSolversSection(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Surface(
-                                onClick = { aInput = "1"; bInput = "-5"; cInput = "6" },
+                                onClick = {
+                                    triggerHaptic()
+                                    aInput = "1"; bInput = "-5"; cInput = "6"
+                                },
                                 shape = RoundedCornerShape(8.dp),
                                 color = palette.keyDigitSurface,
                                 border = BorderStroke(1.dp, palette.keyBorder)
@@ -662,7 +675,10 @@ private fun StepSolversSection(
                                 Text("Real Roots", color = palette.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                             }
                             Surface(
-                                onClick = { aInput = "1"; bInput = "2"; cInput = "5" },
+                                onClick = {
+                                    triggerHaptic()
+                                    aInput = "1"; bInput = "2"; cInput = "5"
+                                },
                                 shape = RoundedCornerShape(8.dp),
                                 color = palette.keyDigitSurface,
                                 border = BorderStroke(1.dp, palette.keyBorder)
