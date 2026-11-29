@@ -1,9 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Copy,
+  Receipt,
+  Ruler,
+  Wallet,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   formatExpressionForDisplay,
   formatExpressionWithMapping,
   formatNumberForDisplay,
+  resolveTransferableNumericResult,
 } from '../engine/scientificEngine';
 import { copyToClipboard } from '../utils/clipboard';
 import { triggerHaptic } from '../utils/haptics';
@@ -19,6 +31,10 @@ interface OverheadStackedDisplayProps {
   previousExpression: string | null;
   justEvaluated: boolean;
   hapticsEnabled?: boolean;
+  onUseInBillTax?: (value: string) => void;
+  onUseInExpenseScratchpad?: (value: string) => void;
+  onUseInCurrency?: (value: string) => void;
+  onUseInUnit?: (value: string) => void;
 }
 
 export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
@@ -30,12 +46,39 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
   livePreview,
   errorMessage,
   previousExpression,
+  justEvaluated,
   hapticsEnabled = true,
+  onUseInBillTax,
+  onUseInExpenseScratchpad,
+  onUseInCurrency,
+  onUseInUnit,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeExprRef = useRef<HTMLParagraphElement>(null);
   const cursorRef = useRef<HTMLSpanElement>(null);
+  const useInMenuRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
+  const [useInOpen, setUseInOpen] = useState(false);
+  const hadNonEmptyRef = useRef(false);
+  const [clearPulse, setClearPulse] = useState(0);
+
+  useEffect(() => {
+    if (!expression && !previousExpression && hadNonEmptyRef.current) {
+      setClearPulse((c) => c + 1);
+    }
+    hadNonEmptyRef.current = Boolean(expression);
+  }, [expression, previousExpression]);
+
+  useEffect(() => {
+    if (!useInOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (useInMenuRef.current && !useInMenuRef.current.contains(e.target as Node)) {
+        setUseInOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [useInOpen]);
 
   const mapping = useMemo(
     () => formatExpressionWithMapping(expression),
@@ -65,6 +108,25 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
 
   const copyableValue =
     livePreview !== null ? livePreview : expression ? expression : null;
+
+  const transferableResult = useMemo(
+    () =>
+      resolveTransferableNumericResult(
+        expression,
+        livePreview,
+        errorMessage,
+        justEvaluated
+      ),
+    [expression, livePreview, errorMessage, justEvaluated]
+  );
+
+  const hasTransferTargets = Boolean(
+    onUseInBillTax && onUseInExpenseScratchpad && onUseInCurrency && onUseInUnit
+  );
+
+  useEffect(() => {
+    if (!transferableResult) setUseInOpen(false);
+  }, [transferableResult]);
 
   const formattedPrevious = useMemo(() => {
     if (!previousExpression) return null;
@@ -198,48 +260,59 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
 
   const cursorNudgeButtons = (
     <div className="flex items-center gap-1 shrink-0">
-      <button
+      <motion.button
         type="button"
         onClick={() => {
           triggerHaptic(hapticsEnabled);
           onMoveCursorLeft();
         }}
         disabled={clampedRawCursor <= 0}
+        whileTap={clampedRawCursor > 0 ? { scale: 0.94 } : undefined}
+        transition={{ type: 'spring', stiffness: 700, damping: 34 }}
         aria-label="Move cursor left"
         data-testid="cursor-left-btn"
-        className="flex items-center justify-center w-7 h-[30px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-[#007C91] dark:text-[#00E5FF] disabled:opacity-40 disabled:text-slate-400 hover:border-[#007C91] dark:hover:border-[#00E5FF] transition-colors cursor-pointer disabled:cursor-default"
+        className="flex items-center justify-center w-6 h-[28px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-[#007C91] dark:text-[#00E5FF] disabled:opacity-40 disabled:text-slate-400 hover:border-[#007C91] dark:hover:border-[#00E5FF] active:border-[#007C91] dark:active:border-[#00E5FF] active:shadow-[0_0_10px_rgba(0,229,255,0.2)] transition-colors cursor-pointer disabled:cursor-default"
       >
-        <ChevronLeft className="w-4 h-4" />
-      </button>
-      <button
+        <ChevronLeft className="w-3.5 h-3.5" />
+      </motion.button>
+      <motion.button
         type="button"
         onClick={() => {
           triggerHaptic(hapticsEnabled);
           onMoveCursorRight();
         }}
         disabled={clampedRawCursor >= expression.length}
+        whileTap={clampedRawCursor < expression.length ? { scale: 0.94 } : undefined}
+        transition={{ type: 'spring', stiffness: 700, damping: 34 }}
         aria-label="Move cursor right"
         data-testid="cursor-right-btn"
-        className="flex items-center justify-center w-7 h-[30px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-[#007C91] dark:text-[#00E5FF] disabled:opacity-40 disabled:text-slate-400 hover:border-[#007C91] dark:hover:border-[#00E5FF] transition-colors cursor-pointer disabled:cursor-default"
+        className="flex items-center justify-center w-6 h-[28px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-[#007C91] dark:text-[#00E5FF] disabled:opacity-40 disabled:text-slate-400 hover:border-[#007C91] dark:hover:border-[#00E5FF] active:border-[#007C91] dark:active:border-[#00E5FF] active:shadow-[0_0_10px_rgba(0,229,255,0.2)] transition-colors cursor-pointer disabled:cursor-default"
       >
-        <ChevronRight className="w-4 h-4" />
-      </button>
+        <ChevronRight className="w-3.5 h-3.5" />
+      </motion.button>
     </div>
   );
 
   return (
     <div
       data-testid="overhead-display"
-      className="flex flex-col justify-end h-full w-full rounded-[20px] bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] px-5 py-4 overflow-hidden"
+      className="relative flex flex-col justify-end h-full w-full rounded-[20px] bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] px-5 py-4 overflow-visible"
     >
-      {formattedPrevious && (
-        <div
-          data-testid="previous-expression"
-          className="text-right font-tnum text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-1.5 break-all"
-        >
-          {formattedPrevious}
-        </div>
-      )}
+      <AnimatePresence mode="popLayout" initial={false}>
+        {formattedPrevious && (
+          <motion.div
+            key={formattedPrevious}
+            data-testid="previous-expression"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="text-right font-tnum text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-1.5 break-all"
+          >
+            {formattedPrevious}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Read-only, non-IME expression area: tapping positions cursor without opening system keyboard */}
       <div
@@ -249,8 +322,12 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
         className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden precision-scroll flex flex-col cursor-text"
       >
         <div className="mt-auto w-full text-right">
-          <p
+          <motion.p
+            key={clearPulse}
             ref={activeExprRef}
+            initial={clearPulse > 0 && !expression ? { opacity: 0.25 } : false}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
             data-testid="active-expression"
             data-raw-cursor={clampedRawCursor}
             data-display-cursor={displayCursorOffset}
@@ -261,7 +338,7 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
             }`}
           >
             {renderExpressionNodes()}
-          </p>
+          </motion.p>
         </div>
       </div>
 
@@ -280,39 +357,136 @@ export const OverheadStackedDisplay: React.FC<OverheadStackedDisplayProps> = ({
               {errorMessage}
             </p>
           </>
-        ) : formattedCopyable !== null ? (
+        ) : formattedCopyable !== null || (transferableResult !== null && hasTransferTargets) ? (
           <>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {cursorNudgeButtons}
+              {formattedCopyable !== null && (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  aria-label="Copy calculator result"
+                  data-testid="calc-copy-btn"
+                  className="flex items-center gap-1 px-2 py-1 min-h-[28px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-[#007C91] dark:hover:border-[#00E5FF] transition-colors cursor-pointer shrink-0"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-500" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3 text-[#007C91] dark:text-[#00E5FF]" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {transferableResult !== null && hasTransferTargets && (
+                <div ref={useInMenuRef} className="relative z-40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(hapticsEnabled);
+                      setUseInOpen((v) => !v);
+                    }}
+                    aria-haspopup="menu"
+                    aria-expanded={useInOpen}
+                    aria-label="Use result in another mode"
+                    data-testid="use-in-btn"
+                    className="flex items-center gap-1 px-2 py-1 min-h-[28px] rounded-lg bg-[#E6F4F8] dark:bg-[#16222E] border border-[#007C91]/45 dark:border-[#00E5FF]/45 text-[11px] font-semibold text-[#007C91] dark:text-[#00E5FF] hover:opacity-90 active:scale-[0.96] transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <ArrowUpRight className="w-3 h-3" />
+                    <span>Use in…</span>
+                  </button>
+
+                  <AnimatePresence>
+                    {useInOpen && (
+                      <motion.div
+                        role="menu"
+                        aria-label="Use result in"
+                        data-testid="use-in-menu"
+                        initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                        transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+                        className="absolute left-0 top-full mt-2 z-50 w-56 rounded-2xl bg-[#FFFFFF] dark:bg-[#161C28] border border-[#DCE3EC] dark:border-[#2A364B] shadow-[0_18px_40px_rgba(0,0,0,0.65)] p-1.5 flex flex-col gap-0.5"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="use-in-bill-tax"
+                          onClick={() => {
+                            triggerHaptic(hapticsEnabled);
+                            setUseInOpen(false);
+                            onUseInBillTax?.(transferableResult);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
+                        >
+                          <Wallet className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
+                          <span>Bill, Discount &amp; Tax</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="use-in-scratchpad"
+                          onClick={() => {
+                            triggerHaptic(hapticsEnabled);
+                            setUseInOpen(false);
+                            onUseInExpenseScratchpad?.(transferableResult);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
+                        >
+                          <Receipt className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
+                          <span>Expense Scratchpad</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="use-in-currency"
+                          onClick={() => {
+                            triggerHaptic(hapticsEnabled);
+                            setUseInOpen(false);
+                            onUseInCurrency?.(transferableResult);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
+                        >
+                          <Coins className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
+                          <span>Currency Converter</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="use-in-unit"
+                          onClick={() => {
+                            triggerHaptic(hapticsEnabled);
+                            setUseInOpen(false);
+                            onUseInUnit?.(transferableResult);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EAF0F6] dark:hover:bg-[#1F293B] cursor-pointer"
+                        >
+                          <Ruler className="w-4 h-4 text-[#007C91] dark:text-[#00E5FF] shrink-0" />
+                          <span>Unit Converter</span>
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+            </div>
+
+            {formattedCopyable !== null && (
               <button
                 type="button"
                 onClick={handleCopy}
-                aria-label="Copy calculator result"
-                data-testid="calc-copy-btn"
-                className="flex items-center gap-1.5 px-2.5 py-1 min-h-[30px] rounded-lg bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-[#007C91] dark:hover:border-[#00E5FF] transition-colors cursor-pointer shrink-0"
+                aria-label={`Result ${formattedCopyable}, tap to copy`}
+                data-testid="live-preview"
+                className="font-tnum text-right text-lg sm:text-2xl font-semibold text-[#007C91] dark:text-[#00E5FF] truncate cursor-pointer min-w-0"
               >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-[#007C91] dark:text-[#00E5FF]" />
-                    <span>Copy</span>
-                  </>
-                )}
+                = {formattedCopyable}
               </button>
-            </div>
-            <button
-              type="button"
-              onClick={handleCopy}
-              aria-label={`Result ${formattedCopyable}, tap to copy`}
-              data-testid="live-preview"
-              className="font-tnum text-right text-xl sm:text-2xl font-semibold text-[#007C91] dark:text-[#00E5FF] truncate cursor-pointer"
-            >
-              = {formattedCopyable}
-            </button>
+            )}
           </>
         ) : (
           <>

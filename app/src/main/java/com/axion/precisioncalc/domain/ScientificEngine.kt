@@ -545,6 +545,44 @@ object ScientificEngine {
         return nextExpr to (pos - deleteLen)
     }
 
+    private val PLAIN_NUMBER_REGEX = Regex("^-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?$")
+
+    fun resolveTransferableNumericResult(
+        expression: String,
+        livePreview: String?,
+        errorMessage: String?,
+        justEvaluated: Boolean
+    ): String? {
+        if (!errorMessage.isNullOrBlank()) return null
+        val candidate = when {
+            !livePreview.isNullOrBlank() -> livePreview.trim()
+            justEvaluated && expression.isNotBlank() -> expression.trim()
+            expression.isNotBlank() && PLAIN_NUMBER_REGEX.matches(expression.trim()) -> expression.trim()
+            else -> null
+        } ?: return null
+
+        val cleaned = candidate.replace(",", "")
+        return try {
+            val dec = BigDecimal(cleaned)
+            if (!PLAIN_NUMBER_REGEX.matches(cleaned)) return null
+            val d = dec.toDouble()
+            if (d.isNaN() || d.isInfinite()) null else cleaned
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun sanitizeNumericForTargetInput(rawNumeric: String, allowNegative: Boolean): String {
+        return try {
+            val dec = BigDecimal(rawNumeric.replace(",", "").trim())
+            val normalized = if (!allowNegative && dec < BigDecimal.ZERO) dec.abs() else dec
+            val plain = normalized.stripTrailingZeros().toPlainString()
+            if (plain == "-0") "0" else plain
+        } catch (_: Exception) {
+            "0"
+        }
+    }
+
     private class Parser(
         private val tokens: List<Token>,
         private val angleMode: AngleMode,

@@ -88,6 +88,20 @@ object CurrencyEngine {
         return formatCurrency(result) to formatRate(pairRate)
     }
 
+    fun formatPairRateSummary(
+        fromCode: String,
+        toCode: String,
+        ratesVsUsd: Map<String, Double>
+    ): String {
+        val fromRate = BigDecimal.valueOf(ratesVsUsd[fromCode] ?: defaultUsdRates[fromCode] ?: 1.0)
+        val toRate = BigDecimal.valueOf(ratesVsUsd[toCode] ?: defaultUsdRates[toCode] ?: 1.0)
+        val pairRate = toRate.divide(fromRate, MC)
+        val pattern = if (pairRate >= BigDecimal.ONE) "#,##0.00" else "#,##0.00##"
+        val symbols = java.text.DecimalFormatSymbols(java.util.Locale.US)
+        val formatter = java.text.DecimalFormat(pattern, symbols)
+        return "1 $fromCode = ${formatter.format(pairRate)} $toCode"
+    }
+
     private fun formatCurrency(value: BigDecimal): String {
         if (value.compareTo(BigDecimal.ZERO) == 0) return "0"
         return value.setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

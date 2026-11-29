@@ -16,13 +16,14 @@ import com.axion.precisioncalc.domain.GpaScale
 import com.axion.precisioncalc.domain.StudentHubEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "axion_calc_prefs")
+internal val Context.axionDataStore: DataStore<Preferences> by preferencesDataStore(name = "axion_calc_prefs")
 
 data class HistoryEntry(
     val id: String,
@@ -32,6 +33,14 @@ data class HistoryEntry(
     val timestampMillis: Long
 )
 
+data class QuickWidgetSnapshot(
+    val currencyFrom: String,
+    val currencyTo: String,
+    val cachedRates: Map<String, Double>,
+    val ratesUpdatedAt: String,
+    val isLiveRateSource: Boolean
+)
+
 data class UserPreferences(
     val isDarkTheme: Boolean = true,
     val defaultAngleMode: AngleMode = AngleMode.DEG,
@@ -39,12 +48,15 @@ data class UserPreferences(
     val memoryValue: String = "0",
     val hasMemory: Boolean = false,
     val history: List<HistoryEntry> = emptyList(),
+    val currencyFrom: String = "USD",
+    val currencyTo: String = "NGN",
     val cachedRates: Map<String, Double> = CurrencyEngine.defaultUsdRates,
     val ratesUpdatedAt: String = "Offline baseline",
     val isLiveRateSource: Boolean = false,
     val gpaScale: GpaScale = GpaScale.FIVE_POINT,
     val gpaCourses: List<CourseEntry> = StudentHubEngine.defaultStarterCourses(),
-    val expenseItems: List<ExpenseItem> = EverydayMoneyEngine.defaultStarterExpenses()
+    val expenseItems: List<ExpenseItem> = EverydayMoneyEngine.defaultStarterExpenses(),
+    val onboardingCompleted: Boolean = false
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -55,15 +67,18 @@ class PreferencesRepository(private val context: Context) {
         val MEMORY = stringPreferencesKey("memory_value")
         val HAS_MEMORY = booleanPreferencesKey("has_memory")
         val HISTORY = stringPreferencesKey("history_json")
+        val CURRENCY_FROM = stringPreferencesKey("currency_from")
+        val CURRENCY_TO = stringPreferencesKey("currency_to")
         val RATES_JSON = stringPreferencesKey("cached_rates_json")
         val RATES_UPDATED = stringPreferencesKey("rates_updated_at")
         val RATES_LIVE = booleanPreferencesKey("rates_is_live")
         val GPA_SCALE = stringPreferencesKey("gpa_scale")
         val GPA_COURSES = stringPreferencesKey("gpa_courses_json")
         val EXPENSE_ITEMS = stringPreferencesKey("expense_items_json")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+    val preferencesFlow: Flow<UserPreferences> = context.axionDataStore.data.map { prefs ->
         val angle = if (prefs[Keys.ANGLE_MODE] == AngleMode.RAD.name) AngleMode.RAD else AngleMode.DEG
         val scale = if (prefs[Keys.GPA_SCALE] == GpaScale.FOUR_POINT.name) GpaScale.FOUR_POINT else GpaScale.FIVE_POINT
         UserPreferences(
@@ -73,29 +88,51 @@ class PreferencesRepository(private val context: Context) {
             memoryValue = prefs[Keys.MEMORY] ?: "0",
             hasMemory = prefs[Keys.HAS_MEMORY] ?: false,
             history = decodeHistory(prefs[Keys.HISTORY]),
+            currencyFrom = prefs[Keys.CURRENCY_FROM] ?: "USD",
+            currencyTo = prefs[Keys.CURRENCY_TO] ?: "NGN",
             cachedRates = decodeRates(prefs[Keys.RATES_JSON]),
             ratesUpdatedAt = prefs[Keys.RATES_UPDATED] ?: "Offline baseline",
             isLiveRateSource = prefs[Keys.RATES_LIVE] ?: false,
             gpaScale = scale,
             gpaCourses = decodeCourses(prefs[Keys.GPA_COURSES]),
-            expenseItems = decodeExpenseItems(prefs[Keys.EXPENSE_ITEMS])
+            expenseItems = decodeExpenseItems(prefs[Keys.EXPENSE_ITEMS]),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
         )
     }.flowOn(Dispatchers.IO)
 
+    suspend fun readQuickWidgetSnapshot(): QuickWidgetSnapshot = withContext(Dispatchers.IO) {
+        val prefs = try {
+            context.axionDataStore.data.firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+        QuickWidgetSnapshot(
+            currencyFrom = prefs?.get(Keys.CURRENCY_FROM) ?: "USD",
+            currencyTo = prefs?.get(Keys.CURRENCY_TO) ?: "NGN",
+            cachedRates = decodeRates(prefs?.get(Keys.RATES_JSON)),
+            ratesUpdatedAt = prefs?.get(Keys.RATES_UPDATED) ?: "Offline baseline",
+            isLiveRateSource = prefs?.get(Keys.RATES_LIVE) ?: false
+        )
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.axionDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
     suspend fun setDarkTheme(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.DARK_THEME] = enabled }
+        context.axionDataStore.edit { it[Keys.DARK_THEME] = enabled }
     }
 
     suspend fun setDefaultAngleMode(mode: AngleMode) {
-        context.dataStore.edit { it[Keys.ANGLE_MODE] = mode.name }
+        context.axionDataStore.edit { it[Keys.ANGLE_MODE] = mode.name }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.HAPTICS] = enabled }
+        context.axionDataStore.edit { it[Keys.HAPTICS] = enabled }
     }
 
     suspend fun saveMemory(value: String, hasMemory: Boolean) {
-        context.dataStore.edit {
+        context.axionDataStore.edit {
             it[Keys.MEMORY] = value
             it[Keys.HAS_MEMORY] = hasMemory
         }
@@ -112,13 +149,20 @@ class PreferencesRepository(private val context: Context) {
                 put("timestampMillis", e.timestampMillis)
             })
         }
-        context.dataStore.edit { it[Keys.HISTORY] = arr.toString() }
+        context.axionDataStore.edit { it[Keys.HISTORY] = arr.toString() }
+    }
+
+    suspend fun saveCurrencyPair(fromCode: String, toCode: String) = withContext(Dispatchers.IO) {
+        context.axionDataStore.edit {
+            it[Keys.CURRENCY_FROM] = fromCode
+            it[Keys.CURRENCY_TO] = toCode
+        }
     }
 
     suspend fun saveCachedRates(rates: Map<String, Double>, updatedAt: String, isLive: Boolean) = withContext(Dispatchers.IO) {
         val obj = JSONObject()
         rates.forEach { (k, v) -> obj.put(k, v) }
-        context.dataStore.edit {
+        context.axionDataStore.edit {
             it[Keys.RATES_JSON] = obj.toString()
             it[Keys.RATES_UPDATED] = updatedAt
             it[Keys.RATES_LIVE] = isLive

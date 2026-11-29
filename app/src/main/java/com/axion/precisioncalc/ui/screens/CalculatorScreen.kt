@@ -1,6 +1,9 @@
 package com.axion.precisioncalc.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -113,7 +116,11 @@ fun CalculatorScreen(
                     errorMessage = state.errorMessage,
                     previousExpression = state.previousExpression,
                     justEvaluated = state.justEvaluated,
-                    hapticsEnabled = state.hapticsEnabled
+                    hapticsEnabled = state.hapticsEnabled,
+                    onUseInBillTax = viewModel::useResultInBillTax,
+                    onUseInExpenseScratchpad = viewModel::useResultInExpenseScratchpad,
+                    onUseInCurrency = viewModel::useResultInCurrencyConverter,
+                    onUseInUnit = viewModel::useResultInUnitConverter
                 )
             }
 
@@ -150,6 +157,7 @@ fun CalculatorScreen(
                 .fillMaxSize()
                 .background(palette.background)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
+                .animateContentSize(animationSpec = spring(stiffness = 500f))
         ) {
             Surface(
                 modifier = Modifier
@@ -169,7 +177,11 @@ fun CalculatorScreen(
                     errorMessage = state.errorMessage,
                     previousExpression = state.previousExpression,
                     justEvaluated = state.justEvaluated,
-                    hapticsEnabled = state.hapticsEnabled
+                    hapticsEnabled = state.hapticsEnabled,
+                    onUseInBillTax = viewModel::useResultInBillTax,
+                    onUseInExpenseScratchpad = viewModel::useResultInExpenseScratchpad,
+                    onUseInCurrency = viewModel::useResultInCurrencyConverter,
+                    onUseInUnit = viewModel::useResultInUnitConverter
                 )
             }
 
@@ -214,8 +226,8 @@ fun CalculatorScreen(
 
             AnimatedVisibility(
                 visible = isScientificExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = expandVertically(animationSpec = spring(stiffness = 500f)) + fadeIn(tween(180)),
+                exit = shrinkVertically(animationSpec = spring(stiffness = 500f)) + fadeOut(tween(140)),
                 modifier = Modifier
                     .weight(0.28f, fill = false)
                     .fillMaxWidth()

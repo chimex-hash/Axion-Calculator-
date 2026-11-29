@@ -1,37 +1,43 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Plus, Receipt, Tag, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   DISCOUNT_PRESETS,
   TAX_PRESETS,
   calculateBill,
-  defaultStarterExpenses,
   formatExpenseSummary,
   summarizeExpenses,
   type ExpenseItem,
 } from '../engine/everydayMoneyEngine';
-import { usePersistentState } from '../hooks/usePersistentState';
 import { copyToClipboard } from '../utils/clipboard';
+
+export type MoneyTab = 'bill' | 'scratchpad';
 
 interface EverydayMoneyViewProps {
   isSplitPane: boolean;
+  activeTab: MoneyTab;
+  onTabChange: (tab: MoneyTab) => void;
+  baseInput: string;
+  onBaseInputChange: (val: string) => void;
+  expenses: ExpenseItem[];
+  onExpensesChange: React.Dispatch<React.SetStateAction<ExpenseItem[]>>;
 }
 
-type MoneyTab = 'bill' | 'scratchpad';
-
-export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({ isSplitPane }) => {
-  const [activeTab, setActiveTab] = useState<MoneyTab>('bill');
+export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({
+  isSplitPane,
+  activeTab,
+  onTabChange,
+  baseInput,
+  onBaseInputChange,
+  expenses,
+  onExpensesChange,
+}) => {
+  const setExpenses = onExpensesChange;
 
   // Bill, Discount & Tax state
-  const [baseInput, setBaseInput] = useState('10000');
   const [discountInput, setDiscountInput] = useState('15');
   const [taxInput, setTaxInput] = useState('7.5');
   const [splitInput, setSplitInput] = useState('1');
-
-  // Persisted Expense Scratchpad state
-  const [expenses, setExpenses] = usePersistentState<ExpenseItem[]>(
-    'axion_expense_items',
-    defaultStarterExpenses()
-  );
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const breakdown = useMemo(
@@ -93,7 +99,7 @@ export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({ isSplitPan
           type="text"
           inputMode="decimal"
           value={baseInput}
-          onChange={(e) => setBaseInput(e.target.value.replace(/[^0-9.,]/g, ''))}
+          onChange={(e) => onBaseInputChange(e.target.value.replace(/[^0-9.,]/g, ''))}
           data-testid="bill-base-input"
           aria-label="Base Amount"
           className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] font-tnum text-base font-semibold text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
@@ -345,49 +351,63 @@ export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({ isSplitPan
 
   const scratchpadListPanel = (
     <div className="flex flex-col gap-2.5 overflow-y-auto precision-scroll pr-0.5 pb-2">
-      {expenses.length === 0 ? (
-        <div className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-6 text-center text-sm text-slate-500 dark:text-slate-400">
-          No expense items yet. Tap &ldquo;Add Item&rdquo; to start tracking.
-        </div>
-      ) : (
-        expenses.map((item) => (
-          <div
-            key={item.id}
-            data-testid="expense-row"
-            className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-3 flex items-center gap-2"
+      <AnimatePresence initial={false}>
+        {expenses.length === 0 ? (
+          <motion.div
+            key="empty-expenses"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+            className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-6 text-center text-sm text-slate-500 dark:text-slate-400"
           >
-            <input
-              type="text"
-              value={item.label}
-              onChange={(e) =>
-                handleUpdateExpense(item.id, { label: e.target.value })
-              }
-              placeholder="Item label"
-              aria-label="Expense item label"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              value={item.amount}
-              onChange={(e) =>
-                handleUpdateExpense(item.id, { amount: e.target.value })
-              }
-              placeholder="Amount"
-              aria-label="Expense item amount"
-              className="w-28 sm:w-32 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] font-tnum text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
-            />
-            <button
-              type="button"
-              onClick={() => handleDeleteExpense(item.id)}
-              aria-label={`Delete ${item.label || 'expense item'}`}
-              className="p-2 rounded-xl text-[#E11D48] dark:text-[#FB7185] hover:bg-rose-500/10 transition-colors cursor-pointer"
+            No expense items yet. Tap &ldquo;Add Item&rdquo; to start tracking.
+          </motion.div>
+        ) : (
+          expenses.map((item) => (
+            <motion.div
+              key={item.id}
+              layout
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              data-testid="expense-row"
+              className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-3 flex items-center gap-2"
             >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))
-      )}
+              <input
+                type="text"
+                value={item.label}
+                onChange={(e) =>
+                  handleUpdateExpense(item.id, { label: e.target.value })
+                }
+                placeholder="Item label"
+                aria-label="Expense item label"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={item.amount}
+                onChange={(e) =>
+                  handleUpdateExpense(item.id, { amount: e.target.value })
+                }
+                placeholder="Amount"
+                aria-label="Expense item amount"
+                className="w-28 sm:w-32 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] font-tnum text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
+              />
+              <button
+                type="button"
+                onClick={() => handleDeleteExpense(item.id)}
+                aria-label={`Delete ${item.label || 'expense item'}`}
+                className="p-2 rounded-xl text-[#E11D48] dark:text-[#FB7185] hover:bg-rose-500/10 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </motion.div>
+          ))
+        )}
+      </AnimatePresence>
     </div>
   );
 
@@ -401,7 +421,7 @@ export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({ isSplitPan
         <button
           type="button"
           data-testid="money-tab-bill"
-          onClick={() => setActiveTab('bill')}
+          onClick={() => onTabChange('bill')}
           className={`flex items-center justify-center gap-1.5 py-2.5 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer ${
             activeTab === 'bill'
               ? 'bg-[#E6F4F8] dark:bg-[#16222E] text-[#007C91] dark:text-[#00E5FF] border-[#007C91] dark:border-[#00E5FF]'
@@ -414,7 +434,7 @@ export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({ isSplitPan
         <button
           type="button"
           data-testid="money-tab-scratchpad"
-          onClick={() => setActiveTab('scratchpad')}
+          onClick={() => onTabChange('scratchpad')}
           className={`flex items-center justify-center gap-1.5 py-2.5 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold border cursor-pointer ${
             activeTab === 'scratchpad'
               ? 'bg-[#E6F4F8] dark:bg-[#16222E] text-[#007C91] dark:text-[#00E5FF] border-[#007C91] dark:border-[#00E5FF]'
@@ -426,32 +446,43 @@ export const EverydayMoneyView: React.FC<EverydayMoneyViewProps> = ({ isSplitPan
         </button>
       </div>
 
-      {isSplitPane ? (
-        <div className="flex-1 min-h-0 grid grid-cols-[44%_1fr] gap-3.5 overflow-hidden">
-          <div className="min-h-0 overflow-y-auto precision-scroll">
-            {activeTab === 'bill' ? billInputPanel : scratchpadSummaryPanel}
-          </div>
-          <div className="min-h-0 flex flex-col overflow-hidden">
-            {activeTab === 'bill' ? (
-              <div className="overflow-y-auto precision-scroll">{billBreakdownPanel}</div>
-            ) : (
-              scratchpadListPanel
-            )}
-          </div>
-        </div>
-      ) : activeTab === 'bill' ? (
-        <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto precision-scroll pb-2">
-          {billInputPanel}
-          {billBreakdownPanel}
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
-          <div className="shrink-0">{scratchpadSummaryPanel}</div>
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {scratchpadListPanel}
-          </div>
-        </div>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, x: 8 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -8 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        >
+          {isSplitPane ? (
+            <div className="flex-1 min-h-0 grid grid-cols-[44%_1fr] gap-3.5 overflow-hidden">
+              <div className="min-h-0 overflow-y-auto precision-scroll">
+                {activeTab === 'bill' ? billInputPanel : scratchpadSummaryPanel}
+              </div>
+              <div className="min-h-0 flex flex-col overflow-hidden">
+                {activeTab === 'bill' ? (
+                  <div className="overflow-y-auto precision-scroll">{billBreakdownPanel}</div>
+                ) : (
+                  scratchpadListPanel
+                )}
+              </div>
+            </div>
+          ) : activeTab === 'bill' ? (
+            <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto precision-scroll pb-2">
+              {billInputPanel}
+              {billBreakdownPanel}
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+              <div className="shrink-0">{scratchpadSummaryPanel}</div>
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                {scratchpadListPanel}
+              </div>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 };

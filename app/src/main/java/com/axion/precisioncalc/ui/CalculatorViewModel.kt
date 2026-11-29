@@ -19,6 +19,7 @@ import com.axion.precisioncalc.domain.ScientificEngine
 import com.axion.precisioncalc.domain.StudentHubEngine
 import com.axion.precisioncalc.domain.UnitCategoryId
 import com.axion.precisioncalc.domain.UnitConverterEngine
+import com.axion.precisioncalc.widget.AxionQuickWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,8 +32,14 @@ enum class AppMode {
     CALCULATOR, STUDENT_HUB, EVERYDAY_MONEY, UNIT_CONVERTER, CURRENCY_CONVERTER
 }
 
+enum class EverydayMoneyTab {
+    BILL_TAX, SCRATCHPAD
+}
+
 data class CalculatorUiState(
     val mode: AppMode = AppMode.CALCULATOR,
+    val hasHydratedPreferences: Boolean = false,
+    val onboardingCompleted: Boolean = false,
     val isDarkTheme: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val defaultAngleMode: AngleMode = AngleMode.DEG,
@@ -74,7 +81,12 @@ data class CalculatorUiState(
         StudentHubEngine.defaultStarterCourses(),
         GpaScale.FIVE_POINT
     ),
-    // Everyday Money — Smart Expense Scratchpad
+    // Everyday Money
+    val everydayMoneyTab: EverydayMoneyTab = EverydayMoneyTab.BILL_TAX,
+    val billBaseInput: String = "10000",
+    val billDiscountInput: String = "15",
+    val billTaxInput: String = "7.5",
+    val billSplitInput: String = "1",
     val expenseItems: List<ExpenseItem> = EverydayMoneyEngine.defaultStarterExpenses(),
     val expenseSummary: ExpenseSummary = EverydayMoneyEngine.summarizeExpenses(
         EverydayMoneyEngine.defaultStarterExpenses()
@@ -98,9 +110,14 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             prefsRepo.preferencesFlow.collect { prefs ->
                 _uiState.update { curr ->
-                    val activeAngle = if (!initializedFromPrefs) prefs.defaultAngleMode else curr.angleMode
+                    val firstLoad = !initializedFromPrefs
+                    val activeAngle = if (firstLoad) prefs.defaultAngleMode else curr.angleMode
+                    val activeFrom = if (firstLoad) prefs.currencyFrom else curr.currencyFrom
+                    val activeTo = if (firstLoad) prefs.currencyTo else curr.currencyTo
                     initializedFromPrefs = true
                     curr.copy(
+                        hasHydratedPreferences = true,
+                        onboardingCompleted = prefs.onboardingCompleted,
                         isDarkTheme = prefs.isDarkTheme,
                         hapticsEnabled = prefs.hapticsEnabled,
                         defaultAngleMode = prefs.defaultAngleMode,
@@ -108,6 +125,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         memoryValue = prefs.memoryValue,
                         hasMemory = prefs.hasMemory,
                         history = prefs.history,
+                        currencyFrom = activeFrom,
+                        currencyTo = activeTo,
                         cachedRates = prefs.cachedRates,
                         ratesUpdatedAt = prefs.ratesUpdatedAt,
                         isLiveRates = prefs.isLiveRateSource,
@@ -123,6 +142,26 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
+    }
+
+    fun applyLaunchDeepLink(target: String) {
+        when (target) {
+            "currency" -> setMode(AppMode.CURRENCY_CONVERTER)
+            "expense_scratchpad" -> {
+                _uiState.update {
+                    it.copy(
+                        mode = AppMode.EVERYDAY_MONEY,
+                        everydayMoneyTab = EverydayMoneyTab.SCRATCHPAD
+                    )
+                }
+            }
+            "calculator" -> setMode(AppMode.CALCULATOR)
+        }
+    }
+
+    fun completeOnboarding() {
+        _uiState.update { it.copy(onboardingCompleted = true) }
+        viewModelScope.launch { prefsRepo.setOnboardingCompleted(true) }
     }
 
     fun setMode(mode: AppMode) {
@@ -305,9 +344,75 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun deleteHistoryEntry(id: String) {
+        val updated = _uiState.value.history.filterNot { it.id == id }
+        _uiState.update { it.copy(history = updated) }
+        viewModelScope.launch { prefsRepo.saveHistory(updated) }
+    }
+
     fun clearHistory() {
         _uiState.update { it.copy(history = emptyList()) }
         viewModelScope.launch { prefsRepo.saveHistory(emptyList()) }
+    }
+
+    fun useResultInBillTax(rawResult: String) {
+        val sanitized = ScientificEngine.sanitizeNumericForTargetInput(rawResult, allowNegative = false)
+        _uiState.update {
+            it.copy(
+                mode = AppMode.EVERYDAY_MONEY,
+                everydayMoneyTab = EverydayMoneyTab.BILL_TAX,
+                billBaseInput = sanitized
+            )
+        }
+    }
+
+    fun useResultInExpenseScratchpad(rawResult: String) {
+        val sanitized = ScientificEngine.sanitizeNumericForTargetInput(rawResult, allowNegative = false)
+        val current = _uiState.value
+        val newItem = ExpenseItem(
+            id = UUID.randomUUID().toString(),
+            label = "Calc Result",
+            amount = sanitized
+        )
+        val updated = listOf(newItem) + current.expenseItems
+        val summary = EverydayMoneyEngine.summarizeExpenses(updated)
+        _uiState.update {
+            it.copy(
+                mode = AppMode.EVERYDAY_MONEY,
+                everydayMoneyTab = EverydayMoneyTab.SCRATCHPAD,
+                expenseItems = updated,
+                expenseSummary = summary
+            )
+        }
+        viewModelScope.launch { prefsRepo.saveExpenseItems(updated) }
+    }
+
+    fun useResultInCurrencyConverter(rawResult: String) {
+        val sanitized = ScientificEngine.sanitizeNumericForTargetInput(rawResult, allowNegative = false)
+        _uiState.update {
+            it.copy(
+                mode = AppMode.CURRENCY_CONVERTER,
+                currencyInput = sanitized
+            )
+        }
+        recomputeCurrency()
+        if (!currencyRefreshTriggered) {
+            currencyRefreshTriggered = true
+            refreshCurrencyRates()
+        }
+    }
+
+    fun useResultInUnitConverter(rawResult: String) {
+        val current = _uiState.value
+        val allowNeg = current.unitCategory == UnitCategoryId.TEMPERATURE
+        val sanitized = ScientificEngine.sanitizeNumericForTargetInput(rawResult, allowNegative = allowNeg)
+        _uiState.update { state ->
+            state.copy(
+                mode = AppMode.UNIT_CONVERTER,
+                unitInput = sanitized,
+                unitOutput = UnitConverterEngine.convert(sanitized, state.unitCategory, state.unitFromId, state.unitToId)
+            )
+        }
     }
 
     fun memoryClear() {
@@ -403,16 +508,31 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     fun setCurrencyFrom(code: String) {
         _uiState.update { it.copy(currencyFrom = code) }
         recomputeCurrency()
+        val toCode = _uiState.value.currencyTo
+        viewModelScope.launch {
+            prefsRepo.saveCurrencyPair(code, toCode)
+            AxionQuickWidgetProvider.requestUpdate(getApplication())
+        }
     }
 
     fun setCurrencyTo(code: String) {
         _uiState.update { it.copy(currencyTo = code) }
         recomputeCurrency()
+        val fromCode = _uiState.value.currencyFrom
+        viewModelScope.launch {
+            prefsRepo.saveCurrencyPair(fromCode, code)
+            AxionQuickWidgetProvider.requestUpdate(getApplication())
+        }
     }
 
     fun swapCurrencies() {
         _uiState.update { it.copy(currencyFrom = it.currencyTo, currencyTo = it.currencyFrom) }
         recomputeCurrency()
+        val current = _uiState.value
+        viewModelScope.launch {
+            prefsRepo.saveCurrencyPair(current.currencyFrom, current.currencyTo)
+            AxionQuickWidgetProvider.requestUpdate(getApplication())
+        }
     }
 
     fun toggleCustomRate(enabled: Boolean) {
@@ -439,6 +559,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
                 recomputeCurrency()
+                AxionQuickWidgetProvider.requestUpdate(getApplication())
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
@@ -523,7 +644,31 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { prefsRepo.saveGpaCourses(emptyList()) }
     }
 
-    // Everyday Money — Smart Expense Scratchpad
+    // Everyday Money — Tab, Bill/Tax & Smart Expense Scratchpad
+    fun setEverydayMoneyTab(tab: EverydayMoneyTab) {
+        _uiState.update { it.copy(everydayMoneyTab = tab) }
+    }
+
+    fun updateBillBaseInput(raw: String) {
+        val sanitized = raw.filter { it in '0'..'9' || it == '.' || it == ',' }
+        _uiState.update { it.copy(billBaseInput = sanitized) }
+    }
+
+    fun updateBillDiscountInput(raw: String) {
+        val sanitized = raw.filter { it in '0'..'9' || it == '.' }
+        _uiState.update { it.copy(billDiscountInput = sanitized) }
+    }
+
+    fun updateBillTaxInput(raw: String) {
+        val sanitized = raw.filter { it in '0'..'9' || it == '.' }
+        _uiState.update { it.copy(billTaxInput = sanitized) }
+    }
+
+    fun updateBillSplitInput(raw: String) {
+        val sanitized = raw.filter { it in '0'..'9' }
+        _uiState.update { it.copy(billSplitInput = sanitized) }
+    }
+
     fun addExpenseItem() {
         val current = _uiState.value
         val newItem = ExpenseItem(

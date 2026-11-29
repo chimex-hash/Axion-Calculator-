@@ -1,6 +1,5 @@
 package com.axion.precisioncalc.ui.components
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -19,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +49,13 @@ fun PrecisionKey(
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 700f),
         label = "keyScale"
+    )
+    val pressHighlight by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 700f),
+        label = "keyPressHighlight"
     )
 
     val containerColor: Color
@@ -105,6 +110,19 @@ fun PrecisionKey(
         }
     }
 
+    val glowTarget = when (variant) {
+        KeyVariant.UTILITY -> palette.errorText
+        KeyVariant.PRIMARY_EQUALS -> Color.White.copy(alpha = 0.85f)
+        else -> palette.accentCyan
+    }
+    val animatedBorderColor = lerp(borderColor, glowTarget, pressHighlight * 0.72f)
+    val animatedContainerColor = lerp(
+        containerColor,
+        glowTarget.copy(alpha = if (palette.isDark) 0.20f else 0.12f),
+        pressHighlight * 0.25f
+    )
+    val baseElevation = if (variant == KeyVariant.PRIMARY_EQUALS) 6.dp else elevation
+
     Surface(
         onClick = {
             triggerHaptic()
@@ -117,10 +135,10 @@ fun PrecisionKey(
             }
             .semantics { contentDescription = contentDesc },
         shape = RoundedCornerShape(16.dp),
-        color = containerColor,
+        color = animatedContainerColor,
         contentColor = contentColor,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (variant == KeyVariant.PRIMARY_EQUALS) 6.dp else elevation,
+        border = BorderStroke(1.dp, animatedBorderColor),
+        shadowElevation = baseElevation + (pressHighlight * 2f).dp,
         interactionSource = interactionSource
     ) {
         Box(

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GraduationCap, Plus, Sigma, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   calculateGpa,
   defaultStarterCourses,
@@ -21,6 +22,38 @@ interface StudentHubViewProps {
 type HubTab = 'cgpa' | 'solvers';
 type SolverSubTab = 'quadratic' | 'statistics';
 
+function useAnimatedNumber(target: number, durationMs = 220): number {
+  const [display, setDisplay] = useState(target);
+  const currentRef = useRef(target);
+
+  useEffect(() => {
+    const start = currentRef.current;
+    if (Math.abs(target - start) < 0.0001) {
+      currentRef.current = target;
+      setDisplay(target);
+      return;
+    }
+    let rafId = 0;
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const val = start + (target - start) * eased;
+      currentRef.current = val;
+      setDisplay(val);
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        currentRef.current = target;
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, durationMs]);
+
+  return display;
+}
+
 export const StudentHubView: React.FC<StudentHubViewProps> = ({ isSplitPane }) => {
   const [activeTab, setActiveTab] = useState<HubTab>('cgpa');
   const [solverSubTab, setSolverSubTab] = useState<SolverSubTab>('quadratic');
@@ -39,6 +72,7 @@ export const StudentHubView: React.FC<StudentHubViewProps> = ({ isSplitPane }) =
   const [statsInput, setStatsInput] = useState('12, 15, 18, 22, 23');
 
   const summary = useMemo(() => calculateGpa(courses, gpaScale), [courses, gpaScale]);
+  const animatedGpa = useAnimatedNumber(summary.gpa);
   const availableGrades = useMemo(() => gradesForScale(gpaScale), [gpaScale]);
 
   const quadSolution = useMemo(
@@ -113,7 +147,7 @@ export const StudentHubView: React.FC<StudentHubViewProps> = ({ isSplitPane }) =
               data-testid="cgpa-value"
               className="font-tnum text-3xl font-bold text-[#007C91] dark:text-[#00E5FF] mt-0.5"
             >
-              {summary.formattedGpa}{' '}
+              {animatedGpa.toFixed(2)}{' '}
               <span className="text-base font-medium text-slate-500 dark:text-slate-400">
                 / {gpaScale === '5.0' ? '5.00' : '4.00'}
               </span>
@@ -197,82 +231,96 @@ export const StudentHubView: React.FC<StudentHubViewProps> = ({ isSplitPane }) =
 
   const coursesListPanel = (
     <div className="flex flex-col gap-2.5 overflow-y-auto precision-scroll pr-0.5 pb-2">
-      {courses.length === 0 ? (
-        <div className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-6 text-center text-sm text-slate-500 dark:text-slate-400">
-          No courses added yet. Tap &ldquo;Add Course&rdquo; to begin calculating your GPA.
-        </div>
-      ) : (
-        courses.map((course) => {
-          const uNum = Number.parseFloat(course.units) || 0;
-          const pts = uNum * gradePoints(course.grade, gpaScale);
-          return (
-            <div
-              key={course.id}
-              data-testid="course-row"
-              className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-3 flex flex-col gap-2.5"
-            >
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={course.code}
-                  onChange={(e) =>
-                    handleUpdateCourse(course.id, { code: e.target.value })
-                  }
-                  placeholder="Course code"
-                  aria-label="Course code or name"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
-                />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={course.units}
-                  onChange={(e) =>
-                    handleUpdateCourse(course.id, { units: e.target.value })
-                  }
-                  placeholder="Units"
-                  aria-label="Credit units"
-                  className="w-20 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] font-tnum text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleDeleteCourse(course.id)}
-                  aria-label={`Delete ${course.code || 'course'}`}
-                  className="p-2 rounded-xl text-[#E11D48] dark:text-[#FB7185] hover:bg-rose-500/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {availableGrades.map((g) => {
-                    const selected = course.grade.toUpperCase() === g;
-                    return (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() =>
-                          handleUpdateCourse(course.id, { grade: g })
-                        }
-                        className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#E6F4F8] dark:bg-[#16222E] text-[#007C91] dark:text-[#00E5FF] border-[#007C91] dark:border-[#00E5FF]'
-                            : 'bg-white dark:bg-[#141923] text-slate-600 dark:text-slate-300 border-[#DCE3EC] dark:border-[#232D3F]'
-                        }`}
-                      >
-                        {g}
-                      </button>
-                    );
-                  })}
+      <AnimatePresence initial={false}>
+        {courses.length === 0 ? (
+          <motion.div
+            key="empty-courses"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+            className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-6 text-center text-sm text-slate-500 dark:text-slate-400"
+          >
+            No courses added yet. Tap &ldquo;Add Course&rdquo; to begin calculating your GPA.
+          </motion.div>
+        ) : (
+          courses.map((course) => {
+            const uNum = Number.parseFloat(course.units) || 0;
+            const pts = uNum * gradePoints(course.grade, gpaScale);
+            return (
+              <motion.div
+                key={course.id}
+                layout
+                initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                data-testid="course-row"
+                className="rounded-2xl bg-[#EAF0F6] dark:bg-[#10151E] border border-[#DCE3EC] dark:border-[#232D3F] p-3 flex flex-col gap-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={course.code}
+                    onChange={(e) =>
+                      handleUpdateCourse(course.id, { code: e.target.value })
+                    }
+                    placeholder="Course code"
+                    aria-label="Course code or name"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={course.units}
+                    onChange={(e) =>
+                      handleUpdateCourse(course.id, { units: e.target.value })
+                    }
+                    placeholder="Units"
+                    aria-label="Credit units"
+                    className="w-20 px-3 py-2 rounded-xl bg-white dark:bg-[#141923] border border-[#DCE3EC] dark:border-[#232D3F] font-tnum text-sm text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#007C91] dark:focus:border-[#00E5FF]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCourse(course.id)}
+                    aria-label={`Delete ${course.code || 'course'}`}
+                    className="p-2 rounded-xl text-[#E11D48] dark:text-[#FB7185] hover:bg-rose-500/10 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
-                <span className="font-tnum text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
-                  {formatCompactNumber(pts)} pts
-                </span>
-              </div>
-            </div>
-          );
-        })
-      )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {availableGrades.map((g) => {
+                      const selected = course.grade.toUpperCase() === g;
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateCourse(course.id, { grade: g })
+                          }
+                          className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                            selected
+                              ? 'bg-[#E6F4F8] dark:bg-[#16222E] text-[#007C91] dark:text-[#00E5FF] border-[#007C91] dark:border-[#00E5FF]'
+                              : 'bg-white dark:bg-[#141923] text-slate-600 dark:text-slate-300 border-[#DCE3EC] dark:border-[#232D3F]'
+                          }`}
+                        >
+                          {g}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="font-tnum text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                    {formatCompactNumber(pts)} pts
+                  </span>
+                </div>
+              </motion.div>
+            );
+          })
+        )}
+      </AnimatePresence>
     </div>
   );
 
@@ -506,25 +554,36 @@ export const StudentHubView: React.FC<StudentHubViewProps> = ({ isSplitPane }) =
         </button>
       </div>
 
-      {isSplitPane ? (
-        <div className="flex-1 min-h-0 grid grid-cols-[42%_1fr] gap-3.5 overflow-hidden">
-          <div className="min-h-0 overflow-y-auto precision-scroll">
-            {activeTab === 'cgpa' ? cgpaSummaryPanel : solversInputPanel}
-          </div>
-          <div className="min-h-0 flex flex-col overflow-hidden">
-            {activeTab === 'cgpa' ? coursesListPanel : solversOutputPanel}
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
-          <div className="shrink-0">
-            {activeTab === 'cgpa' ? cgpaSummaryPanel : solversInputPanel}
-          </div>
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {activeTab === 'cgpa' ? coursesListPanel : solversOutputPanel}
-          </div>
-        </div>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, x: 8 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -8 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        >
+          {isSplitPane ? (
+            <div className="flex-1 min-h-0 grid grid-cols-[42%_1fr] gap-3.5 overflow-hidden">
+              <div className="min-h-0 overflow-y-auto precision-scroll">
+                {activeTab === 'cgpa' ? cgpaSummaryPanel : solversInputPanel}
+              </div>
+              <div className="min-h-0 flex flex-col overflow-hidden">
+                {activeTab === 'cgpa' ? coursesListPanel : solversOutputPanel}
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+              <div className="shrink-0">
+                {activeTab === 'cgpa' ? cgpaSummaryPanel : solversInputPanel}
+              </div>
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                {activeTab === 'cgpa' ? coursesListPanel : solversOutputPanel}
+              </div>
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 };

@@ -1,10 +1,21 @@
 package com.axion.precisioncalc.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,6 +64,7 @@ import com.axion.precisioncalc.ui.CalculatorViewModel
 import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
+import java.util.Locale
 
 private enum class StudentHubTab {
     CGPA, SOLVERS
@@ -128,18 +142,27 @@ fun StudentHubScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (activeTab) {
-                StudentHubTab.CGPA -> CgpaCalculatorSection(
-                    state = state,
-                    viewModel = viewModel,
-                    isSplitPane = isSplitPane,
-                    hingeWidthDp = hingeWidthDp
-                )
-                StudentHubTab.SOLVERS -> StepSolversSection(
-                    hapticsEnabled = state.hapticsEnabled,
-                    isSplitPane = isSplitPane,
-                    hingeWidthDp = hingeWidthDp
-                )
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { it / 24 }) togetherWith
+                        (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -it / 24 })
+                },
+                label = "studentHubTabTransition"
+            ) { targetTab ->
+                when (targetTab) {
+                    StudentHubTab.CGPA -> CgpaCalculatorSection(
+                        state = state,
+                        viewModel = viewModel,
+                        isSplitPane = isSplitPane,
+                        hingeWidthDp = hingeWidthDp
+                    )
+                    StudentHubTab.SOLVERS -> StepSolversSection(
+                        hapticsEnabled = state.hapticsEnabled,
+                        isSplitPane = isSplitPane,
+                        hingeWidthDp = hingeWidthDp
+                    )
+                }
             }
         }
     }
@@ -154,15 +177,28 @@ private fun HubTabButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) palette.keyOperatorSurface else palette.surfacePanel,
+        animationSpec = tween(durationMillis = 180),
+        label = "hubTabContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) palette.accentCyan else palette.textSecondary,
+        animationSpec = tween(durationMillis = 180),
+        label = "hubTabContent"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) palette.accentCyan else palette.surfacePanel,
+        animationSpec = tween(durationMillis = 180),
+        label = "hubTabBorder"
+    )
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) palette.keyOperatorSurface else palette.surfacePanel,
-        contentColor = if (selected) palette.accentCyan else palette.textSecondary,
-        border = BorderStroke(
-            1.dp,
-            if (selected) palette.accentCyan else palette.surfacePanel
-        ),
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
     ) {
         Row(
@@ -173,7 +209,7 @@ private fun HubTabButton(
             Box(modifier = Modifier.padding(end = 6.dp)) { icon() }
             Text(
                 text = label,
-                color = if (selected) palette.accentCyan else palette.textSecondary,
+                color = contentColor,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1
@@ -195,6 +231,13 @@ private fun CgpaCalculatorSection(
     val availableGrades = remember(state.gpaScale) {
         StudentHubEngine.gradesForScale(state.gpaScale)
     }
+
+    val animatedGpa by animateFloatAsState(
+        targetValue = summary.gpa.toFloat(),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+        label = "cgpaScore"
+    )
+    val animatedGpaText = String.format(Locale.US, "%.2f", animatedGpa)
 
     val summaryPanel: @Composable (Modifier) -> Unit = { mod ->
         Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -219,7 +262,7 @@ private fun CgpaCalculatorSection(
                                 letterSpacing = 0.8.sp
                             )
                             Text(
-                                text = "${summary.formattedGpa} / ${if (state.gpaScale == GpaScale.FIVE_POINT) "5.00" else "4.00"}",
+                                text = "$animatedGpaText / ${if (state.gpaScale == GpaScale.FIVE_POINT) "5.00" else "4.00"}",
                                 style = TabularPreviewStyle.copy(
                                     fontSize = 32.sp,
                                     color = palette.accentCyan,
@@ -326,27 +369,32 @@ private fun CgpaCalculatorSection(
     }
 
     val coursesPanel: @Composable (Modifier) -> Unit = { mod ->
-        Column(
-            modifier = mod.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        LazyColumn(
+            modifier = mod,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
         ) {
             if (state.gpaCourses.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.surfacePanel,
-                    border = BorderStroke(1.dp, palette.keyBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "No courses added yet. Tap \"Add Course\" to begin calculating your GPA.",
-                        color = palette.textMuted,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(24.dp)
-                    )
+                item(key = "empty_courses") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.surfacePanel,
+                        border = BorderStroke(1.dp, palette.keyBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                    ) {
+                        Text(
+                            text = "No courses added yet. Tap \"Add Course\" to begin calculating your GPA.",
+                            color = palette.textMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    }
                 }
             } else {
-                for (course in state.gpaCourses) {
+                items(state.gpaCourses, key = { it.id }) { course ->
                     CourseRowCard(
                         course = course,
                         availableGrades = availableGrades,
@@ -354,11 +402,11 @@ private fun CgpaCalculatorSection(
                         onUpdate = { code, units, grade ->
                             viewModel.updateCourse(course.id, code, units, grade)
                         },
-                        onDelete = { viewModel.deleteCourse(course.id) }
+                        onDelete = { viewModel.deleteCourse(course.id) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -449,7 +497,8 @@ private fun CourseRowCard(
     availableGrades: List<String>,
     scale: GpaScale,
     onUpdate: (String, String, String) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
     val unitsNum = course.units.toDoubleOrNull() ?: 0.0
@@ -468,7 +517,7 @@ private fun CourseRowCard(
         shape = RoundedCornerShape(16.dp),
         color = palette.surfacePanel,
         border = BorderStroke(1.dp, palette.keyBorder),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(12.dp),

@@ -13,15 +13,22 @@ import { PrecisionKey } from './PrecisionKey';
 interface UnitConverterViewProps {
   isSplitPane: boolean;
   hapticsEnabled: boolean;
+  categoryId: UnitCategoryId;
+  onCategoryChange: (next: UnitCategoryId) => void;
+  inputValue: string;
+  onInputValueChange: React.Dispatch<React.SetStateAction<string>>;
 }
 
 export const UnitConverterView: React.FC<UnitConverterViewProps> = ({
   isSplitPane,
   hapticsEnabled,
+  categoryId,
+  onCategoryChange,
+  inputValue,
+  onInputValueChange,
 }) => {
-  const [categoryId, setCategoryId] = useState<UnitCategoryId>('length');
   const [baseUnitId, setBaseUnitId] = useState<string>('km');
-  const [inputValue, setInputValue] = useState<string>('1');
+  const setInputValue = onInputValueChange;
   const [copiedUnitId, setCopiedUnitId] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,7 +56,7 @@ export const UnitConverterView: React.FC<UnitConverterViewProps> = ({
   const handleCategoryChange = (nextId: UnitCategoryId) => {
     const nextCat = UNIT_CATEGORIES.find((c) => c.id === nextId);
     if (!nextCat) return;
-    setCategoryId(nextId);
+    onCategoryChange(nextId);
     // Sensible defaults for common quick checks (e.g., GB for storage, km for length)
     const preferred =
       nextId === 'storage'

@@ -23,15 +23,19 @@ import { PrecisionKey } from './PrecisionKey';
 interface CurrencyConverterViewProps {
   isSplitPane: boolean;
   hapticsEnabled: boolean;
+  amountInput: string;
+  onAmountInputChange: React.Dispatch<React.SetStateAction<string>>;
 }
 
 export const CurrencyConverterView: React.FC<CurrencyConverterViewProps> = ({
   isSplitPane,
   hapticsEnabled,
+  amountInput,
+  onAmountInputChange,
 }) => {
   const [fromCode, setFromCode] = usePersistentState('axion_curr_from', 'USD');
   const [toCode, setToCode] = usePersistentState('axion_curr_to', 'NGN');
-  const [amountInput, setAmountInput] = useState('100');
+  const setAmountInput = onAmountInputChange;
 
   const [cachedRates, setCachedRates] = usePersistentState<Record<string, number>>(
     'axion_cached_rates',

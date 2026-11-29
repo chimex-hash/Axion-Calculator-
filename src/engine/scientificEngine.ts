@@ -1073,3 +1073,55 @@ export function applyNegateToExpression(expr: string): string {
 export function backspaceExpression(expr: string): string {
   return backspaceAtCursor(expr, expr.length).expression;
 }
+
+const PLAIN_NUMBER_REGEX = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+export function resolveTransferableNumericResult(
+  expression: string,
+  livePreview: string | null,
+  errorMessage: string | null,
+  justEvaluated: boolean
+): string | null {
+  if (errorMessage && errorMessage.trim().length > 0) return null;
+  let candidate: string | null = null;
+  if (livePreview !== null && livePreview.trim().length > 0) {
+    candidate = livePreview.trim();
+  } else if (justEvaluated && expression.trim().length > 0) {
+    candidate = expression.trim();
+  } else if (expression.trim().length > 0 && PLAIN_NUMBER_REGEX.test(expression.trim())) {
+    candidate = expression.trim();
+  }
+  if (!candidate) return null;
+  const cleaned = candidate.replace(/,/g, '');
+  if (!PLAIN_NUMBER_REGEX.test(cleaned)) return null;
+  try {
+    const dec = new Decimal(cleaned);
+    return dec.isFinite() ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeNumericForTargetInput(
+  rawNumeric: string,
+  allowNegative: boolean
+): string {
+  try {
+    const cleaned = rawNumeric.replace(/,/g, '').trim();
+    if (!cleaned) return '0';
+    let dec = new Decimal(cleaned);
+    if (!dec.isFinite()) return '0';
+    if (!allowNegative && dec.isNegative()) {
+      dec = dec.abs();
+    }
+    const fixed = dec.toFixed();
+    if (fixed === '-0') return '0';
+    if (fixed.includes('.')) {
+      const stripped = fixed.replace(/\.?0+$/, '');
+      return stripped === '-0' || stripped === '' ? '0' : stripped;
+    }
+    return fixed;
+  } catch {
+    return '0';
+  }
+}

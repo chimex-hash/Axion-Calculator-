@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import Decimal from 'decimal.js';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   applyReciprocalToExpression,
   backspaceAtCursor,
@@ -9,15 +10,23 @@ import {
   insertAtCursor,
   moveCursorLeft,
   moveCursorRight,
+  sanitizeNumericForTargetInput,
   snapCursorToTokenBoundary,
   type AngleMode,
 } from './engine/scientificEngine';
+import {
+  defaultStarterExpenses,
+  type ExpenseItem,
+} from './engine/everydayMoneyEngine';
+import type { UnitCategoryId } from './engine/unitConverter';
 import { usePersistentState } from './hooks/usePersistentState';
 import type { AppMode, HistoryEntry } from './types/app';
 import { TopBar } from './components/TopBar';
 import { ModalNavigationDrawer } from './components/ModalNavigationDrawer';
 import { HistorySheet } from './components/HistorySheet';
 import { CalculatorView } from './components/CalculatorView';
+import { OnboardingOverlay } from './components/OnboardingOverlay';
+import type { MoneyTab } from './components/EverydayMoneyView';
 
 const StudentHubView = lazy(() =>
   import('./components/StudentHubView').then((m) => ({ default: m.StudentHubView }))
@@ -36,17 +45,37 @@ const OPERATOR_TOKENS = new Set(['+', '-', '×', '÷', '^', 'ⁿ√', 'nPr', 'nC
 
 export default function App() {
   // Persisted Preferences (Dark Mode default = true)
+  const [onboardingCompleted, setOnboardingCompleted] = usePersistentState<boolean>(
+    'axion_onboarding_completed',
+    false
+  );
   const [isDarkTheme, setIsDarkTheme] = usePersistentState<boolean>('axion_dark_theme', true);
   const [defaultAngleMode, setDefaultAngleMode] = usePersistentState<AngleMode>('axion_default_angle', 'DEG');
   const [hapticsEnabled, setHapticsEnabled] = usePersistentState<boolean>('axion_haptics', true);
   const [memoryValue, setMemoryValue] = usePersistentState<string>('axion_memory', '0');
   const [hasMemory, setHasMemory] = usePersistentState<boolean>('axion_has_memory', false);
   const [history, setHistory] = usePersistentState<HistoryEntry[]>('axion_history', []);
+  const [expenses, setExpenses] = usePersistentState<ExpenseItem[]>(
+    'axion_expense_items',
+    defaultStarterExpenses()
+  );
 
   // Navigation & Overlays
   const [mode, setMode] = useState<AppMode>('calculator');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [autostartSkipped] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  });
+  const showOnboarding = !onboardingCompleted && !autostartSkipped;
+
+  // Hoisted Everyday Money, Unit & Currency values for cross-mode "Use in..." transfer
+  const [everydayMoneyTab, setEverydayMoneyTab] = useState<MoneyTab>('bill');
+  const [billBaseInput, setBillBaseInput] = useState('10000');
+  const [unitCategoryId, setUnitCategoryId] = useState<UnitCategoryId>('length');
+  const [unitInputValue, setUnitInputValue] = useState('1');
+  const [currencyAmountInput, setCurrencyAmountInput] = useState('100');
 
   // Calculator Session State
   const [angleMode, setAngleMode] = useState<AngleMode>(defaultAngleMode);
@@ -88,11 +117,14 @@ export default function App() {
     }
   }, [isDarkTheme]);
 
-  // Predictive / BackHandler equivalent: Escape closes HistorySheet or Drawer first
+  // Predictive / BackHandler equivalent: Escape closes Onboarding, HistorySheet, or Drawer first
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (historyOpen) {
+        if (showOnboarding) {
+          e.preventDefault();
+          setOnboardingCompleted(true);
+        } else if (historyOpen) {
           e.preventDefault();
           setHistoryOpen(false);
         } else if (drawerOpen) {
@@ -103,7 +135,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [historyOpen, drawerOpen]);
+  }, [showOnboarding, historyOpen, drawerOpen, setOnboardingCompleted]);
 
   // Swipe-from-left-edge gesture support for ModalNavigationDrawer
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -246,9 +278,49 @@ export default function App() {
     setHasMemory(true);
   };
 
+  const handleUseInBillTax = useCallback((rawResult: string) => {
+    const sanitized = sanitizeNumericForTargetInput(rawResult, false);
+    setBillBaseInput(sanitized);
+    setEverydayMoneyTab('bill');
+    setMode('money');
+  }, []);
+
+  const handleUseInExpenseScratchpad = useCallback(
+    (rawResult: string) => {
+      const sanitized = sanitizeNumericForTargetInput(rawResult, false);
+      const item: ExpenseItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label: 'Calc Result',
+        amount: sanitized,
+      };
+      setExpenses((prev) => [item, ...prev]);
+      setEverydayMoneyTab('scratchpad');
+      setMode('money');
+    },
+    [setExpenses]
+  );
+
+  const handleUseInCurrency = useCallback((rawResult: string) => {
+    const sanitized = sanitizeNumericForTargetInput(rawResult, false);
+    setCurrencyAmountInput(sanitized);
+    setMode('currency');
+  }, []);
+
+  const handleUseInUnit = useCallback(
+    (rawResult: string) => {
+      const sanitized = sanitizeNumericForTargetInput(
+        rawResult,
+        unitCategoryId === 'temperature'
+      );
+      setUnitInputValue(sanitized);
+      setMode('unit');
+    },
+    [unitCategoryId]
+  );
+
   // Physical keyboard support in Calculator mode
   useEffect(() => {
-    if (mode !== 'calculator' || drawerOpen || historyOpen) return;
+    if (mode !== 'calculator' || drawerOpen || historyOpen || showOnboarding) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -293,6 +365,7 @@ export default function App() {
     mode,
     drawerOpen,
     historyOpen,
+    showOnboarding,
     appendToken,
     handleEvaluate,
     handleBackspace,
@@ -317,97 +390,127 @@ export default function App() {
           mode={mode}
           angleMode={angleMode}
           hapticsEnabled={hapticsEnabled}
+          isDrawerOpen={drawerOpen}
           onToggleAngleMode={() =>
             setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))
           }
-          onOpenDrawer={() => setDrawerOpen(true)}
+          onOpenDrawer={() => setDrawerOpen((v) => !v)}
           onOpenHistory={() => setHistoryOpen(true)}
         />
 
-        {mode === 'calculator' && (
-          <CalculatorView
-            expression={expression}
-            cursorPosition={cursorPosition}
-            previousExpression={previousExpression}
-            livePreview={livePreview}
-            errorMessage={errorMessage}
-            justEvaluated={justEvaluated}
-            angleMode={angleMode}
-            isSecondShift={isSecondShift}
-            hasMemory={hasMemory}
-            hapticsEnabled={hapticsEnabled}
-            isSplitPane={isSplitPane}
-            onCursorChange={handleCursorChange}
-            onMoveCursorLeft={handleMoveCursorLeft}
-            onMoveCursorRight={handleMoveCursorRight}
-            onToggleAngleMode={() =>
-              setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))
-            }
-            onToggleSecondShift={() => setIsSecondShift((s) => !s)}
-            onAppendToken={appendToken}
-            onReciprocal={handleReciprocal}
-            onClearAll={handleClearAll}
-            onBackspace={handleBackspace}
-            onEvaluate={handleEvaluate}
-            onMemoryClear={handleMemoryClear}
-            onMemoryRecall={handleMemoryRecall}
-            onMemoryAdd={handleMemoryAdd}
-          />
-        )}
-
-        {mode === 'student' && (
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
-                Loading Student Hub…
-              </div>
-            }
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={mode}
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
           >
-            <StudentHubView isSplitPane={isSplitPane} />
-          </Suspense>
-        )}
+            {mode === 'calculator' && (
+              <CalculatorView
+                expression={expression}
+                cursorPosition={cursorPosition}
+                previousExpression={previousExpression}
+                livePreview={livePreview}
+                errorMessage={errorMessage}
+                justEvaluated={justEvaluated}
+                angleMode={angleMode}
+                isSecondShift={isSecondShift}
+                hasMemory={hasMemory}
+                hapticsEnabled={hapticsEnabled}
+                isSplitPane={isSplitPane}
+                onCursorChange={handleCursorChange}
+                onMoveCursorLeft={handleMoveCursorLeft}
+                onMoveCursorRight={handleMoveCursorRight}
+                onToggleAngleMode={() =>
+                  setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))
+                }
+                onToggleSecondShift={() => setIsSecondShift((s) => !s)}
+                onAppendToken={appendToken}
+                onReciprocal={handleReciprocal}
+                onClearAll={handleClearAll}
+                onBackspace={handleBackspace}
+                onEvaluate={handleEvaluate}
+                onMemoryClear={handleMemoryClear}
+                onMemoryRecall={handleMemoryRecall}
+                onMemoryAdd={handleMemoryAdd}
+                onUseInBillTax={handleUseInBillTax}
+                onUseInExpenseScratchpad={handleUseInExpenseScratchpad}
+                onUseInCurrency={handleUseInCurrency}
+                onUseInUnit={handleUseInUnit}
+              />
+            )}
 
-        {mode === 'money' && (
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
-                Loading Everyday Money…
-              </div>
-            }
-          >
-            <EverydayMoneyView isSplitPane={isSplitPane} />
-          </Suspense>
-        )}
+            {mode === 'student' && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                    Loading Student Hub…
+                  </div>
+                }
+              >
+                <StudentHubView isSplitPane={isSplitPane} />
+              </Suspense>
+            )}
 
-        {mode === 'unit' && (
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
-                Loading Unit Converter…
-              </div>
-            }
-          >
-            <UnitConverterView
-              isSplitPane={isSplitPane}
-              hapticsEnabled={hapticsEnabled}
-            />
-          </Suspense>
-        )}
+            {mode === 'money' && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                    Loading Everyday Money…
+                  </div>
+                }
+              >
+                <EverydayMoneyView
+                  isSplitPane={isSplitPane}
+                  activeTab={everydayMoneyTab}
+                  onTabChange={setEverydayMoneyTab}
+                  baseInput={billBaseInput}
+                  onBaseInputChange={setBillBaseInput}
+                  expenses={expenses}
+                  onExpensesChange={setExpenses}
+                />
+              </Suspense>
+            )}
 
-        {mode === 'currency' && (
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
-                Loading Currency Converter…
-              </div>
-            }
-          >
-            <CurrencyConverterView
-              isSplitPane={isSplitPane}
-              hapticsEnabled={hapticsEnabled}
-            />
-          </Suspense>
-        )}
+            {mode === 'unit' && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                    Loading Unit Converter…
+                  </div>
+                }
+              >
+                <UnitConverterView
+                  isSplitPane={isSplitPane}
+                  hapticsEnabled={hapticsEnabled}
+                  categoryId={unitCategoryId}
+                  onCategoryChange={setUnitCategoryId}
+                  inputValue={unitInputValue}
+                  onInputValueChange={setUnitInputValue}
+                />
+              </Suspense>
+            )}
+
+            {mode === 'currency' && (
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                    Loading Currency Converter…
+                  </div>
+                }
+              >
+                <CurrencyConverterView
+                  isSplitPane={isSplitPane}
+                  hapticsEnabled={hapticsEnabled}
+                  amountInput={currencyAmountInput}
+                  onAmountInputChange={setCurrencyAmountInput}
+                />
+              </Suspense>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       <ModalNavigationDrawer
@@ -434,6 +537,7 @@ export default function App() {
         isOpen={historyOpen && mode === 'calculator'}
         onClose={() => setHistoryOpen(false)}
         history={history}
+        hapticsEnabled={hapticsEnabled}
         onSelectEntry={(entry) => {
           setMode('calculator');
           setCalcInput({
@@ -444,7 +548,16 @@ export default function App() {
           setAngleMode(entry.angleMode);
           setErrorMessage(null);
         }}
+        onDeleteEntry={(id) =>
+          setHistory((prev) => prev.filter((item) => item.id !== id))
+        }
         onClearHistory={() => setHistory([])}
+      />
+
+      <OnboardingOverlay
+        isOpen={showOnboarding}
+        hapticsEnabled={hapticsEnabled}
+        onComplete={() => setOnboardingCompleted(true)}
       />
     </div>
   );

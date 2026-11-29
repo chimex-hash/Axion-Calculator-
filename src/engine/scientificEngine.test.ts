@@ -12,6 +12,8 @@ import {
   backspaceAtCursor,
   moveCursorLeft,
   moveCursorRight,
+  resolveTransferableNumericResult,
+  sanitizeNumericForTargetInput,
 } from './scientificEngine';
 
 test('prevents floating-point artifacts on 0.1 + 0.2', () => {
@@ -177,4 +179,15 @@ test('replaces consecutive operators cleanly instead of stacking them', () => {
     expression: '-',
     cursorPosition: 1,
   });
+});
+
+test('resolves valid transferable numeric results and sanitizes for target inputs', () => {
+  assert.equal(resolveTransferableNumericResult('1500+250', '1750', null, false), '1750');
+  assert.equal(resolveTransferableNumericResult('1750', null, null, true), '1750');
+  assert.equal(resolveTransferableNumericResult('2500', null, null, false), '2500');
+  assert.equal(resolveTransferableNumericResult('15+', null, null, false), null);
+  assert.equal(resolveTransferableNumericResult('5÷0', null, 'Division by zero', false), null);
+  assert.equal(sanitizeNumericForTargetInput('-1250.50', false), '1250.5');
+  assert.equal(sanitizeNumericForTargetInput('-40', true), '-40');
+  assert.equal(sanitizeNumericForTargetInput('1.5E6', false), '1500000');
 });

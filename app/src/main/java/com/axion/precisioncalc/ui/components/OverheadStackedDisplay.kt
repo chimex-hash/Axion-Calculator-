@@ -1,13 +1,25 @@
 package com.axion.precisioncalc.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,10 +36,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -44,6 +63,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -60,6 +82,8 @@ import com.axion.precisioncalc.ui.theme.TabularExpressionStyle
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
 import kotlinx.coroutines.delay
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.font.FontWeight
 @Composable
 fun OverheadStackedDisplay(
     expression: String,
@@ -72,6 +96,10 @@ fun OverheadStackedDisplay(
     previousExpression: String?,
     justEvaluated: Boolean,
     hapticsEnabled: Boolean = true,
+    onUseInBillTax: ((String) -> Unit)? = null,
+    onUseInExpenseScratchpad: ((String) -> Unit)? = null,
+    onUseInCurrency: ((String) -> Unit)? = null,
+    onUseInUnit: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
@@ -80,7 +108,18 @@ fun OverheadStackedDisplay(
     val keyboardController = LocalSoftwareKeyboardController.current
     val triggerHaptic = rememberAxionHapticTrigger(hapticsEnabled)
     var showCopied by remember { mutableStateOf(false) }
+    var showUseInMenu by remember { mutableStateOf(false) }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    val clearFadeAlpha = remember { Animatable(1f) }
+    var hadNonEmptyExpression by remember { mutableStateOf(false) }
+    LaunchedEffect(expression, previousExpression) {
+        if (expression.isEmpty() && previousExpression == null && hadNonEmptyExpression) {
+            clearFadeAlpha.snapTo(0.25f)
+            clearFadeAlpha.animateTo(1f, animationSpec = tween(durationMillis = 140))
+        }
+        hadNonEmptyExpression = expression.isNotEmpty()
+    }
 
     val cursorTransition = rememberInfiniteTransition(label = "axion_cursor_blink")
     val cursorAlpha by cursorTransition.animateFloat(
@@ -129,6 +168,20 @@ fun OverheadStackedDisplay(
         else -> null
     }
 
+    val transferableResult = remember(expression, livePreview, errorMessage, justEvaluated) {
+        ScientificEngine.resolveTransferableNumericResult(
+            expression = expression,
+            livePreview = livePreview,
+            errorMessage = errorMessage,
+            justEvaluated = justEvaluated
+        )
+    }
+
+    val hasTransferTargets = onUseInBillTax != null &&
+        onUseInExpenseScratchpad != null &&
+        onUseInCurrency != null &&
+        onUseInUnit != null
+
     val triggerCopy = {
         if (!copyableValue.isNullOrBlank()) {
             triggerHaptic()
@@ -160,16 +213,25 @@ fun OverheadStackedDisplay(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.End
     ) {
-        if (!formattedPrevious.isNullOrBlank()) {
-            Text(
-                text = formattedPrevious,
-                color = palette.textMuted,
-                fontSize = 14.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp)
-            )
+        AnimatedContent(
+            targetState = formattedPrevious,
+            transitionSpec = {
+                (slideInVertically(tween(180)) { it / 2 } + fadeIn(tween(180))) togetherWith
+                    (slideOutVertically(tween(140)) { -it / 2 } + fadeOut(tween(140)))
+            },
+            label = "previousExpressionSlide"
+        ) { prevText ->
+            if (!prevText.isNullOrBlank()) {
+                Text(
+                    text = prevText,
+                    color = palette.textMuted,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                )
+            }
         }
 
         // Read-only, non-IME scrollable expression surface: tapping adjusts cursor without opening system soft keyboard.
@@ -203,6 +265,7 @@ fun OverheadStackedDisplay(
                     onTextLayout = { textLayoutResult = it },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = clearFadeAlpha.value }
                         .drawWithContent {
                             drawContent()
                             val layout = textLayoutResult ?: return@drawWithContent
@@ -274,7 +337,7 @@ fun OverheadStackedDisplay(
                     )
                 }
             }
-            copyableValue != null -> {
+            copyableValue != null || (transferableResult != null && hasTransferTargets) -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -296,41 +359,175 @@ fun OverheadStackedDisplay(
                                 onMoveCursorRight()
                             }
                         )
-                        Surface(
-                            onClick = triggerCopy,
-                            shape = RoundedCornerShape(10.dp),
-                            color = palette.keyDigitSurface
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        if (copyableValue != null) {
+                            Surface(
+                                onClick = triggerCopy,
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.keyDigitSurface
                             ) {
-                                Icon(
-                                    imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                    contentDescription = stringResource(R.string.cd_copy_result),
-                                    tint = palette.accentCyan,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (showCopied) stringResource(R.string.copied_feedback) else "Copy",
-                                    color = palette.textSecondary,
-                                    fontSize = 12.sp
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (showCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                        contentDescription = stringResource(R.string.cd_copy_result),
+                                        tint = palette.accentCyan,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (showCopied) stringResource(R.string.copied_feedback) else "Copy",
+                                        color = palette.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (transferableResult != null && hasTransferTargets) {
+                            Box {
+                                Surface(
+                                    onClick = {
+                                        triggerHaptic()
+                                        showUseInMenu = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.keyOperatorSurface,
+                                    border = BorderStroke(1.dp, palette.accentCyan.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.CallMade,
+                                            contentDescription = null,
+                                            tint = palette.accentCyan,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.use_in_chip),
+                                            color = palette.accentCyan,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showUseInMenu,
+                                    onDismissRequest = { showUseInMenu = false },
+                                    containerColor = palette.surfacePanel
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.use_in_bill_tax),
+                                                color = palette.textPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.AccountBalanceWallet,
+                                                contentDescription = null,
+                                                tint = palette.accentCyan,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            onUseInBillTax?.invoke(transferableResult)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.use_in_scratchpad),
+                                                color = palette.textPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.ReceiptLong,
+                                                contentDescription = null,
+                                                tint = palette.accentCyan,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            onUseInExpenseScratchpad?.invoke(transferableResult)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.use_in_currency),
+                                                color = palette.textPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.CurrencyExchange,
+                                                contentDescription = null,
+                                                tint = palette.accentCyan,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            onUseInCurrency?.invoke(transferableResult)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.use_in_unit),
+                                                color = palette.textPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Straighten,
+                                                contentDescription = null,
+                                                tint = palette.accentCyan,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            triggerHaptic()
+                                            showUseInMenu = false
+                                            onUseInUnit?.invoke(transferableResult)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Text(
-                        text = "= ${formattedCopyable ?: ""}",
-                        style = TabularPreviewStyle.copy(
-                            color = palette.accentCyan,
-                            textAlign = TextAlign.End
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { triggerCopy() }
-                    )
+                    if (formattedCopyable != null) {
+                        Text(
+                            text = "= $formattedCopyable",
+                            style = TabularPreviewStyle.copy(
+                                color = palette.accentCyan,
+                                textAlign = TextAlign.End
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 6.dp)
+                                .clickable { triggerCopy() }
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
             else -> {
@@ -370,40 +567,66 @@ private fun CursorNudgeControls(
     onMoveLeft: () -> Unit,
     onMoveRight: () -> Unit
 ) {
-    val palette = LocalAxionPalette.current
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Surface(
-            onClick = onMoveLeft,
+        CursorNudgeButton(
+            icon = Icons.Default.ChevronLeft,
+            contentDescription = stringResource(R.string.cd_cursor_left),
             enabled = canMoveLeft,
-            shape = RoundedCornerShape(8.dp),
-            color = palette.keyDigitSurface.copy(alpha = if (canMoveLeft) 1f else 0.45f),
-            border = BorderStroke(1.dp, palette.keyBorder)
-        ) {
-            Icon(
-                imageVector = Icons.Default.ChevronLeft,
-                contentDescription = stringResource(R.string.cd_cursor_left),
-                tint = if (canMoveLeft) palette.accentCyan else palette.textMuted,
-                modifier = Modifier
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .size(16.dp)
-            )
-        }
-        Surface(
-            onClick = onMoveRight,
+            onClick = onMoveLeft
+        )
+        CursorNudgeButton(
+            icon = Icons.Default.ChevronRight,
+            contentDescription = stringResource(R.string.cd_cursor_right),
             enabled = canMoveRight,
-            shape = RoundedCornerShape(8.dp),
-            color = palette.keyDigitSurface.copy(alpha = if (canMoveRight) 1f else 0.45f),
-            border = BorderStroke(1.dp, palette.keyBorder)
-        ) {
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = stringResource(R.string.cd_cursor_right),
-                tint = if (canMoveRight) palette.accentCyan else palette.textMuted,
-                modifier = Modifier
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .size(16.dp)
-            )
+            onClick = onMoveRight
+        )
+    }
+}
+
+@Composable
+private fun CursorNudgeButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalAxionPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 700f),
+        label = "nudgeScale"
+    )
+    val pressGlow by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 700f),
+        label = "nudgeGlow"
+    )
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(8.dp),
+        color = palette.keyDigitSurface.copy(alpha = if (enabled) 1f else 0.45f),
+        border = BorderStroke(
+            1.dp,
+            lerp(palette.keyBorder, palette.accentCyan, pressGlow * 0.8f)
+        ),
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
         }
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) palette.accentCyan else palette.textMuted,
+            modifier = Modifier
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .size(16.dp)
+        )
     }
 }
 

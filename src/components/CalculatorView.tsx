@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { AngleMode } from '../engine/scientificEngine';
 import { triggerHaptic } from '../utils/haptics';
 import { OverheadStackedDisplay } from './OverheadStackedDisplay';
@@ -30,6 +31,10 @@ interface CalculatorViewProps {
   onMemoryClear: () => void;
   onMemoryRecall: () => void;
   onMemoryAdd: (subtract?: boolean) => void;
+  onUseInBillTax?: (value: string) => void;
+  onUseInExpenseScratchpad?: (value: string) => void;
+  onUseInCurrency?: (value: string) => void;
+  onUseInUnit?: (value: string) => void;
 }
 
 export const CalculatorView: React.FC<CalculatorViewProps> = ({
@@ -57,6 +62,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
   onMemoryClear,
   onMemoryRecall,
   onMemoryAdd,
+  onUseInBillTax,
+  onUseInExpenseScratchpad,
+  onUseInCurrency,
+  onUseInUnit,
 }) => {
   const [isSciExpanded, setIsSciExpanded] = useState(false);
 
@@ -210,6 +219,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
             previousExpression={previousExpression}
             justEvaluated={justEvaluated}
             hapticsEnabled={hapticsEnabled}
+            onUseInBillTax={onUseInBillTax}
+            onUseInExpenseScratchpad={onUseInExpenseScratchpad}
+            onUseInCurrency={onUseInCurrency}
+            onUseInUnit={onUseInUnit}
           />
         </div>
 
@@ -228,7 +241,7 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
       data-testid="calculator-portrait-layout"
       className="flex-1 min-h-0 flex flex-col gap-2 px-3 pb-3 pt-1"
     >
-      <div className={`${isSciExpanded ? 'flex-[0.26] min-h-[116px]' : 'flex-[0.38] min-h-[160px]'} transition-all duration-200`}>
+      <div className={`relative z-30 ${isSciExpanded ? 'flex-[0.26] min-h-[116px]' : 'flex-[0.38] min-h-[160px]'} transition-all duration-200`}>
         <OverheadStackedDisplay
           expression={expression}
           cursorPosition={cursorPosition}
@@ -240,6 +253,10 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
           previousExpression={previousExpression}
           justEvaluated={justEvaluated}
           hapticsEnabled={hapticsEnabled}
+          onUseInBillTax={onUseInBillTax}
+          onUseInExpenseScratchpad={onUseInExpenseScratchpad}
+          onUseInCurrency={onUseInCurrency}
+          onUseInUnit={onUseInUnit}
         />
       </div>
 
@@ -294,9 +311,20 @@ export const CalculatorView: React.FC<CalculatorViewProps> = ({
         )}
       </div>
 
-      {isSciExpanded && (
-        <div className="shrink-0">{scientificDrawerPanel}</div>
-      )}
+      <AnimatePresence initial={false}>
+        {isSciExpanded && (
+          <motion.div
+            key="sci-drawer"
+            initial={{ opacity: 0, height: 0, y: -6 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -6 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+            className="shrink-0 overflow-hidden"
+          >
+            {scientificDrawerPanel}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="flex-1 min-h-0">{standardKeypad}</div>
     </div>

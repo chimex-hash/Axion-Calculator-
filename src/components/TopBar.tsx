@@ -1,5 +1,6 @@
 import React from 'react';
-import { History, Menu } from 'lucide-react';
+import { History, Menu, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { AngleMode } from '../engine/scientificEngine';
 import type { AppMode } from '../types/app';
 import { triggerHaptic } from '../utils/haptics';
@@ -8,6 +9,7 @@ interface TopBarProps {
   mode: AppMode;
   angleMode: AngleMode;
   hapticsEnabled: boolean;
+  isDrawerOpen: boolean;
   onToggleAngleMode: () => void;
   onOpenDrawer: () => void;
   onOpenHistory: () => void;
@@ -25,6 +27,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   mode,
   angleMode,
   hapticsEnabled,
+  isDrawerOpen,
   onToggleAngleMode,
   onOpenDrawer,
   onOpenHistory,
@@ -37,10 +40,42 @@ export const TopBar: React.FC<TopBarProps> = ({
           triggerHaptic(hapticsEnabled);
           onOpenDrawer();
         }}
-        aria-label="Open navigation menu"
+        aria-label={isDrawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        aria-expanded={isDrawerOpen}
+        data-testid="menu-toggle-btn"
         className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl text-[#0F172A] dark:text-[#F1F5F9] hover:bg-slate-200/60 dark:hover:bg-[#141923] transition-colors cursor-pointer"
       >
-        <Menu className="w-5 h-5" />
+        <motion.span
+          animate={{ rotate: isDrawerOpen ? 180 : 0 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+          className="flex items-center justify-center"
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {isDrawerOpen ? (
+              <motion.span
+                key="close"
+                initial={{ opacity: 0, scale: 0.75 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.75 }}
+                transition={{ duration: 0.14 }}
+                className="flex items-center justify-center text-[#007C91] dark:text-[#00E5FF]"
+              >
+                <X className="w-5 h-5" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="menu"
+                initial={{ opacity: 0, scale: 0.75 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.75 }}
+                transition={{ duration: 0.14 }}
+                className="flex items-center justify-center"
+              >
+                <Menu className="w-5 h-5" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </motion.span>
       </button>
 
       {mode === 'calculator' ? (

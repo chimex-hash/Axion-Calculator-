@@ -1,10 +1,19 @@
 package com.axion.precisioncalc.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,14 +65,11 @@ import com.axion.precisioncalc.domain.EverydayMoneyEngine
 import com.axion.precisioncalc.domain.ExpenseItem
 import com.axion.precisioncalc.ui.CalculatorUiState
 import com.axion.precisioncalc.ui.CalculatorViewModel
+import com.axion.precisioncalc.ui.EverydayMoneyTab
 import com.axion.precisioncalc.ui.components.rememberAxionHapticTrigger
 import com.axion.precisioncalc.ui.theme.LocalAxionPalette
 import com.axion.precisioncalc.ui.theme.TabularPreviewStyle
 import kotlinx.coroutines.delay
-
-private enum class EverydayMoneyTab {
-    BILL_TAX, SCRATCHPAD
-}
 
 @Composable
 fun EverydayMoneyScreen(
@@ -73,7 +81,7 @@ fun EverydayMoneyScreen(
 ) {
     val palette = LocalAxionPalette.current
     val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
-    var activeTab by rememberSaveable { mutableStateOf(EverydayMoneyTab.BILL_TAX) }
+    val activeTab = state.everydayMoneyTab
 
     Column(
         modifier = modifier
@@ -100,7 +108,7 @@ fun EverydayMoneyScreen(
                     selected = activeTab == EverydayMoneyTab.BILL_TAX,
                     onClick = {
                         triggerHaptic()
-                        activeTab = EverydayMoneyTab.BILL_TAX
+                        viewModel.setEverydayMoneyTab(EverydayMoneyTab.BILL_TAX)
                     },
                     icon = {
                         Icon(
@@ -116,7 +124,7 @@ fun EverydayMoneyScreen(
                     selected = activeTab == EverydayMoneyTab.SCRATCHPAD,
                     onClick = {
                         triggerHaptic()
-                        activeTab = EverydayMoneyTab.SCRATCHPAD
+                        viewModel.setEverydayMoneyTab(EverydayMoneyTab.SCRATCHPAD)
                     },
                     icon = {
                         Icon(
@@ -131,18 +139,28 @@ fun EverydayMoneyScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (activeTab) {
-                EverydayMoneyTab.BILL_TAX -> BillDiscountTaxSection(
-                    hapticsEnabled = state.hapticsEnabled,
-                    isSplitPane = isSplitPane,
-                    hingeWidthDp = hingeWidthDp
-                )
-                EverydayMoneyTab.SCRATCHPAD -> ExpenseScratchpadSection(
-                    state = state,
-                    viewModel = viewModel,
-                    isSplitPane = isSplitPane,
-                    hingeWidthDp = hingeWidthDp
-                )
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { it / 24 }) togetherWith
+                        (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -it / 24 })
+                },
+                label = "everydayMoneyTabTransition"
+            ) { targetTab ->
+                when (targetTab) {
+                    EverydayMoneyTab.BILL_TAX -> BillDiscountTaxSection(
+                        state = state,
+                        viewModel = viewModel,
+                        isSplitPane = isSplitPane,
+                        hingeWidthDp = hingeWidthDp
+                    )
+                    EverydayMoneyTab.SCRATCHPAD -> ExpenseScratchpadSection(
+                        state = state,
+                        viewModel = viewModel,
+                        isSplitPane = isSplitPane,
+                        hingeWidthDp = hingeWidthDp
+                    )
+                }
             }
         }
     }
@@ -157,15 +175,28 @@ private fun MoneyTabButton(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) palette.keyOperatorSurface else palette.surfacePanel,
+        animationSpec = tween(durationMillis = 180),
+        label = "moneyTabContainer"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) palette.accentCyan else palette.textSecondary,
+        animationSpec = tween(durationMillis = 180),
+        label = "moneyTabContent"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) palette.accentCyan else palette.surfacePanel,
+        animationSpec = tween(durationMillis = 180),
+        label = "moneyTabBorder"
+    )
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) palette.keyOperatorSurface else palette.surfacePanel,
-        contentColor = if (selected) palette.accentCyan else palette.textSecondary,
-        border = BorderStroke(
-            1.dp,
-            if (selected) palette.accentCyan else palette.surfacePanel
-        ),
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
     ) {
         Row(
@@ -176,7 +207,7 @@ private fun MoneyTabButton(
             Box(modifier = Modifier.padding(end = 6.dp)) { icon() }
             Text(
                 text = label,
-                color = if (selected) palette.accentCyan else palette.textSecondary,
+                color = contentColor,
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1
@@ -187,16 +218,17 @@ private fun MoneyTabButton(
 
 @Composable
 private fun BillDiscountTaxSection(
-    hapticsEnabled: Boolean,
+    state: CalculatorUiState,
+    viewModel: CalculatorViewModel,
     isSplitPane: Boolean,
     hingeWidthDp: Dp
 ) {
     val palette = LocalAxionPalette.current
-    val triggerHaptic = rememberAxionHapticTrigger(hapticsEnabled)
-    var baseInput by rememberSaveable { mutableStateOf("10000") }
-    var discountInput by rememberSaveable { mutableStateOf("15") }
-    var taxInput by rememberSaveable { mutableStateOf("7.5") }
-    var splitInput by rememberSaveable { mutableStateOf("1") }
+    val triggerHaptic = rememberAxionHapticTrigger(state.hapticsEnabled)
+    val baseInput = state.billBaseInput
+    val discountInput = state.billDiscountInput
+    val taxInput = state.billTaxInput
+    val splitInput = state.billSplitInput
 
     val breakdown = remember(baseInput, discountInput, taxInput, splitInput) {
         EverydayMoneyEngine.calculateBill(baseInput, discountInput, taxInput, splitInput)
@@ -227,9 +259,7 @@ private fun BillDiscountTaxSection(
             ) {
                 OutlinedTextField(
                     value = baseInput,
-                    onValueChange = { raw ->
-                        baseInput = raw.filter { it in '0'..'9' || it == '.' || it == ',' }
-                    },
+                    onValueChange = { viewModel.updateBillBaseInput(it) },
                     label = { Text("Base Amount") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -244,9 +274,7 @@ private fun BillDiscountTaxSection(
                 ) {
                     OutlinedTextField(
                         value = discountInput,
-                        onValueChange = { raw ->
-                            discountInput = raw.filter { it in '0'..'9' || it == '.' }
-                        },
+                        onValueChange = { viewModel.updateBillDiscountInput(it) },
                         label = { Text("Discount %") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -256,9 +284,7 @@ private fun BillDiscountTaxSection(
                     )
                     OutlinedTextField(
                         value = taxInput,
-                        onValueChange = { raw ->
-                            taxInput = raw.filter { it in '0'..'9' || it == '.' }
-                        },
+                        onValueChange = { viewModel.updateBillTaxInput(it) },
                         label = { Text("Tax / VAT %") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -286,7 +312,7 @@ private fun BillDiscountTaxSection(
                                 selected = selected,
                                 onClick = {
                                     triggerHaptic()
-                                    discountInput = preset
+                                    viewModel.updateBillDiscountInput(preset)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -312,7 +338,7 @@ private fun BillDiscountTaxSection(
                                 selected = selected,
                                 onClick = {
                                     triggerHaptic()
-                                    taxInput = preset
+                                    viewModel.updateBillTaxInput(preset)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -322,9 +348,7 @@ private fun BillDiscountTaxSection(
 
                 OutlinedTextField(
                     value = splitInput,
-                    onValueChange = { raw ->
-                        splitInput = raw.filter { it in '0'..'9' }
-                    },
+                    onValueChange = { viewModel.updateBillSplitInput(it) },
                     label = { Text("Split Between (People)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -655,37 +679,42 @@ private fun ExpenseScratchpadSection(
     }
 
     val listPanel: @Composable (Modifier) -> Unit = { mod ->
-        Column(
-            modifier = mod.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        LazyColumn(
+            modifier = mod,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 12.dp)
         ) {
             if (state.expenseItems.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.surfacePanel,
-                    border = BorderStroke(1.dp, palette.keyBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "No expense items yet. Tap \"Add Item\" to start tracking.",
-                        color = palette.textMuted,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(24.dp)
-                    )
+                item(key = "empty_expenses") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.surfacePanel,
+                        border = BorderStroke(1.dp, palette.keyBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                    ) {
+                        Text(
+                            text = "No expense items yet. Tap \"Add Item\" to start tracking.",
+                            color = palette.textMuted,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    }
                 }
             } else {
-                for (item in state.expenseItems) {
+                items(state.expenseItems, key = { it.id }) { item ->
                     ExpenseRowCard(
                         item = item,
                         onUpdate = { label, amount ->
                             viewModel.updateExpenseItem(item.id, label, amount)
                         },
-                        onDelete = { viewModel.deleteExpenseItem(item.id) }
+                        onDelete = { viewModel.deleteExpenseItem(item.id) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -719,7 +748,8 @@ private fun ExpenseScratchpadSection(
 private fun ExpenseRowCard(
     item: ExpenseItem,
     onUpdate: (String, String) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalAxionPalette.current
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -736,7 +766,7 @@ private fun ExpenseRowCard(
         shape = RoundedCornerShape(16.dp),
         color = palette.surfacePanel,
         border = BorderStroke(1.dp, palette.keyBorder),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
